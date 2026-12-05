@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <!-- Fundo quadrado arredondado padrão KDE Breeze -->
+    <linearGradient id="breezeBg" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3daee9"/>
+      <stop offset="100%" stop-color="#1d99f3"/>
+    </linearGradient>
+    <!-- Símbolo K dourado Breeze -->
+    <linearGradient id="goldK" x1="16" y1="13" x2="33" y2="35" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fceaca"/>
+      <stop offset="100%" stop-color="#fdbc4b"/>
+    </linearGradient>
+    <!-- Sombra longa 45° padrão Breeze -->
+    <linearGradient id="castShadow" x1="18" y1="16" x2="42" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#000000" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="tileClip">
+      <rect x="4" y="4" width="40" height="40" rx="6" ry="6"/>
+    </clipPath>
+  </defs>
+
+  <!-- Borda inferior 3D sutil padrão Breeze -->
+  <rect x="4" y="5" width="40" height="40" rx="6" ry="6" fill="#15659f"/>
+
+  <!-- Corpo principal quadrado arredondado Breeze -->
+  <rect x="4" y="4" width="40" height="40" rx="6" ry="6" fill="url(#breezeBg)"/>
+
+  <!-- Realce superior sutil 1px -->
+  <path d="M10 4.5h28c3.04 0 5.5 2.46 5.5 5.5v0.5c0-3.04-2.46-5.5-5.5-5.5H10c-3.04 0-5.5 2.46-5.5 5.5V10c0-3.04 2.46-5.5 5.5-5.5z" fill="#ffffff" fill-opacity="0.22"/>
+
+  <!-- Sombra 45° projetada pelo K dentro do tile -->
+  <g clip-path="url(#tileClip)">
+    <path d="M20.2 13.5L44 37.3V44H29.5L16.5 34.5V13.5h3.7z" fill="url(#castShadow)"/>
+  </g>
+
+  <!-- Letra K geométrica Breeze -->
+  <path d="M16.5 13.5h3.6v8.9l8.1-8.9h4.6l-8.6 9.5 9.1 11.5h-4.7l-8.5-10.6v10.6h-3.6v-21z" fill="url(#goldK)"/>
+</svg>
