@@ -118,4 +118,4 @@ Copyright © 2026 MarleyS439. Todos os direitos reservados.
 
 O Koin é **software proprietário**. Qualquer pessoa ou empresa pode baixar, instalar e usar gratuitamente, em quantos computadores quiser. **Não** é permitido redistribuir (inclusive no AUR, Flathub ou lojas de aplicativos), vender, modificar, criar versões derivadas ou reaproveitar o código em outros projetos sem autorização por escrito. O código-fonte é público apenas para consulta e auditoria de segurança. Os termos completos estão em [LICENSE](LICENSE); para pedir outras autorizações, abra uma issue.
 
-O Oinkoin é um aplicativo de terceiros, de outros autores; o Koin apenas lê e grava o formato de backup dele. As bibliotecas de terceiros usadas pelo Koin (Qt, PySide6, KDE Frameworks, cryptography) continuam sob as próprias licenças.
+O Oinkoin é um aplicativo de terceiros, de outros autores; o Koin apenas lê e grava o formato de backup dele. As bibliotecas de terceiros usadas pelo Koin (Qt, PySide6, KDE Frameworks, cryptography) continuam sob as próprias licenças. Veja [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

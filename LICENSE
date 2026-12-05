@@ -51,6 +51,10 @@ software.
    by or connected to Oinkoin or its authors, and their names and trademarks
    belong to their respective owners.
 
+   In particular, nothing in this license restricts replacing or modifying
+   the LGPL libraries mentioned above, or the reverse engineering needed to debug such
+   modifications, as the LGPL allows. See THIRD-PARTY-NOTICES.md.
+
 5. NO WARRANTY
    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -127,6 +131,10 @@ código aberto.
    arquivo do Oinkoin, um aplicativo de terceiros; o Software não é afiliado,
    endossado nem ligado ao Oinkoin ou a seus autores, e os nomes e marcas
    pertencem aos respectivos donos.
+
+   Em especial, nada nesta licença impede substituir ou modificar as
+   bibliotecas LGPL citadas acima, nem a engenharia reversa necessária para depurar essas
+   modificações, como a LGPL permite. Veja THIRD-PARTY-NOTICES.md.
 
 5. SEM GARANTIA
    O SOFTWARE É FORNECIDO "NO ESTADO EM QUE SE ENCONTRA", SEM GARANTIAS DE
