@@ -4,3 +4,13 @@ build/
 dist/
 *.egg-info/
 .pytest_cache/
+.venv/
+venv/
+*.qmlc
+# Never commit real financial data or recovery files
+*.kbackup.json
+*.kbackup.enc
+*_obackup.json
+*.kreset
+koin_ledger*.json
+settings.json

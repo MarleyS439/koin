@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QLocale, QObject, QTimer, QUrl, Signal, Slot
 
 from .analytics import (
     advance_schedule_ms,
@@ -36,7 +36,8 @@ from .oinkoin_format import (
     parse_csv_transactions,
 )
 from .fileio import atomic_write_text, restrict_permissions
-from . import secret_store
+from . import i18n, secret_store
+from .i18n import tr
 from .ollama_service import analyze_with_ollama, list_ollama_models
 from .reports import export_csv, export_pdf, export_xlsx
 from .security import (
@@ -101,6 +102,7 @@ class KoinkBackend(QObject):
         self._cal_month: int = today.month
 
         self._settings = self._load_settings()
+        i18n.set_currency(str(self._settings.get("currency") or ""))
         self._migrate_secrets_to_keyring()
         self._ledger = self._load_initial_ledger()
         self._behavior_cache: dict[str, Any] = {}
@@ -176,6 +178,7 @@ class KoinkBackend(QObject):
             "smtp_ssl": False,
             "encrypted_auto_backup": False,
             "auto_backup_password": "",
+            "currency": "",
         }
         if self._settings_file.is_file():
             try:
@@ -202,7 +205,7 @@ class KoinkBackend(QObject):
                 changed = True
             else:
                 self._startup_warnings.append(
-                    "Cofre de senhas do sistema indisponível: senhas continuam no settings.json (permissão 600)."
+                    tr("The system password vault is not available: passwords stay in settings.json (permission 600).")
                 )
         if changed:
             self._save_settings()
@@ -226,7 +229,7 @@ class KoinkBackend(QObject):
             self._settings[key] = value
             self._settings[f"{key}_in_keyring"] = False
             self.statusMessage.emit(
-                "Cofre de senhas (KWallet) indisponível: senha salva no arquivo de configurações.", True
+                tr("The password vault (KWallet) is not available: password saved in the settings file."), True
             )
 
     # ---------------- Proteção contra perda de dados ----------------
@@ -252,7 +255,7 @@ class KoinkBackend(QObject):
             self._prune(safety_dir, ("koin_pre_*.kbackup.json",), SAFETY_SNAPSHOT_KEEP)
             return out
         except Exception as exc:
-            raise RuntimeError(f"não foi possível criar cópia de segurança: {exc}") from exc
+            raise RuntimeError(tr("could not create a safety copy: {error}", error=exc)) from exc
 
     def _latest_plain_backup(self) -> Path | None:
         dirs = [Path(self._settings.get("backup_dir") or DEFAULT_BACKUP_DIR), self._data_dir / "safety"]
@@ -273,12 +276,12 @@ class KoinkBackend(QObject):
                 latest = self._latest_plain_backup()
                 if latest is None:
                     raise RuntimeError(
-                        f"Livro-razão ilegível ({exc}); arquivo preservado em {corrupt.name} e nenhum backup encontrado."
+                        tr("Unreadable ledger ({error}); file kept as {file} and no backup found.", error=exc, file=corrupt.name)
                     ) from exc
                 ledger = OinkoinLedger.from_any_file(latest)
                 ledger.save_koin_backup(self._koin_file, compact=True)
                 self._startup_warnings.append(
-                    f"Livro-razão estava corrompido (guardado como {corrupt.name}); restaurado do backup {latest.name}."
+                    tr("The ledger was damaged (kept as {file}); restored from the backup {backup}.", file=corrupt.name, backup=latest.name)
                 )
                 return ledger
 
@@ -318,7 +321,7 @@ class KoinkBackend(QObject):
             self._settings.get("encrypted_auto_backup") and self._has_secret("auto_backup_password")
         ):
             self.statusMessage.emit(
-                "Backups automáticos estão sem criptografia. Ative em Configurações → Backup.", True
+                tr("Automatic backups are not encrypted. Turn encryption on in Settings → Backup."), True
             )
         self._on_periodic_tick()
 
@@ -362,11 +365,11 @@ class KoinkBackend(QObject):
 
     @Property(str, notify=dataChanged)
     def sourceName(self) -> str:
-        return Path(self._ledger.source_path).name if self._ledger.source_path else "Livro-razão local"
+        return Path(self._ledger.source_path).name if self._ledger.source_path else tr("Local ledger")
 
     @Property(str, notify=dataChanged)
     def sourceInfo(self) -> str:
-        return f"{self.sourceName} ({len(self._ledger.records)} reg.)"
+        return tr("{name} ({count} entries)", name=self.sourceName, count=len(self._ledger.records))
 
     @Property(int, notify=dataChanged)
     def periodDays(self) -> int:
@@ -391,11 +394,11 @@ class KoinkBackend(QObject):
             items.append(
                 {
                     "id": wid,
-                    "name": str(w.get("name") or f"Carteira {wid}"),
+                    "name": str(w.get("name") or tr("Wallet {id}", id=wid)),
                     "balance": round(balances.get(wid, 0.0), 2),
                     "initial_amount": round(float(w.get("initial_amount") or 0.0), 2),
                     "color": argb_str_to_hex(w.get("color")),
-                    "currency": str(w.get("currency") or "BRL"),
+                    "currency": str(w.get("currency") or i18n.currency_code()),
                     "is_hidden": bool(w.get("is_hidden")),
                     "exclude_from_reports": bool(w.get("exclude_from_reports")),
                     "is_default": bool(w.get("is_default")),
@@ -419,11 +422,11 @@ class KoinkBackend(QObject):
             items.append(
                 {
                     "id": wid,
-                    "name": str(w.get("name") or f"Carteira {wid}"),
+                    "name": str(w.get("name") or tr("Wallet {id}", id=wid)),
                     "balance": round(balances.get(wid, 0.0), 2),
                     "initial_amount": round(float(w.get("initial_amount") or 0.0), 2),
                     "color": argb_str_to_hex(w.get("color")),
-                    "currency": str(w.get("currency") or "BRL"),
+                    "currency": str(w.get("currency") or i18n.currency_code()),
                     "is_hidden": bool(w.get("is_hidden")),
                     "is_archived": bool(w.get("is_archived")),
                     "exclude_from_reports": bool(w.get("exclude_from_reports")),
@@ -498,10 +501,10 @@ class KoinkBackend(QObject):
                 {
                     "id": int(r.get("id") or 0),
                     "kind": kind,
-                    "title": str(r.get("title") or r.get("category_name") or ("Transferência" if is_tr else "Lançamento")),
-                    "category": str(r.get("category_name") or ("Transferência" if is_tr else "Sem categoria")),
+                    "title": str(r.get("title") or r.get("category_name") or (tr("Transfer") if is_tr else tr("Entry"))),
+                    "category": str(r.get("category_name") or (tr("Transfer") if is_tr else tr("Uncategorized"))),
                     "amount": round(abs(val), 2),
-                    "date_str": dt.strftime("%d/%m/%Y %H:%M"),
+                    "date_str": i18n.format_datetime(dt),
                     "tags": ", ".join(tmap.get(int(r.get("id") or 0), [])),
                     "is_fixed": self._ledger.get_record_classification(r) == "fixed",
                 }
@@ -543,10 +546,10 @@ class KoinkBackend(QObject):
                 continue
 
             title = str(r.get("title") or "")
-            cat = str(r.get("category_name") or ("Transferência" if is_transfer else "Sem categoria"))
+            cat = str(r.get("category_name") or (tr("Transfer") if is_transfer else tr("Uncategorized")))
             desc = str(r.get("description") or "")
-            wname = str(wmap.get(wid, {}).get("name") or f"Carteira {wid}")
-            twname = str(wmap.get(twid, {}).get("name") or f"Carteira {twid}") if is_transfer else ""
+            wname = str(wmap.get(wid, {}).get("name") or tr("Wallet {id}", id=wid))
+            twname = str(wmap.get(twid, {}).get("name") or tr("Wallet {id}", id=twid)) if is_transfer else ""
             tags = r.get("tags") or []
 
             if q:
@@ -568,7 +571,7 @@ class KoinkBackend(QObject):
                     "wallet_id": wid,
                     "transfer_wallet": twname,
                     "transfer_wallet_id": twid,
-                    "date_str": dt.strftime("%d/%m/%Y %H:%M"),
+                    "date_str": i18n.format_datetime(dt),
                     "description": desc,
                     "tags": ", ".join(tags),
                     "is_fixed": self._ledger.get_record_classification(r) == "fixed",
@@ -599,16 +602,16 @@ class KoinkBackend(QObject):
         wmap = self._ledger.wallet_map()
         now_ms = int(time.time() * 1000)
         freq_labels = {
-            "once": "Único",
-            "weekly": "Semanal",
-            "biweekly": "Quinzenal",
-            "monthly": "Mensal",
-            "yearly": "Anual",
+            "once": tr("Once"),
+            "weekly": tr("Weekly"),
+            "biweekly": tr("Every two weeks"),
+            "monthly": tr("Monthly"),
+            "yearly": tr("Yearly"),
         }
         items: list[dict[str, Any]] = []
         for s in sorted(self._ledger.schedules, key=lambda x: x.next_datetime_ms):
             dt = datetime.datetime.fromtimestamp(s.next_datetime_ms / 1000.0)
-            wname = str(wmap.get(s.wallet_id, {}).get("name") or f"Carteira {s.wallet_id}")
+            wname = str(wmap.get(s.wallet_id, {}).get("name") or tr("Wallet {id}", id=s.wallet_id))
             twname = (
                 str(wmap.get(s.transfer_wallet_id, {}).get("name") or "")
                 if s.transfer_wallet_id is not None
@@ -623,8 +626,8 @@ class KoinkBackend(QObject):
                     "amount": round(abs(s.value), 2),
                     "wallet": wname,
                     "transfer_wallet": twname,
-                    "category": s.category_name or ("Transferência" if kind == "transfer" else "Outros"),
-                    "next_date": dt.strftime("%d/%m/%Y"),
+                    "category": s.category_name or (tr("Transfer") if kind == "transfer" else tr("Other")),
+                    "next_date": i18n.format_date(dt),
                     "frequency": freq_labels.get(s.frequency, s.frequency),
                     "overdue": s.active and s.next_datetime_ms < now_ms,
                     "active": s.active,
@@ -669,8 +672,8 @@ class KoinkBackend(QObject):
     def lastBackupStr(self) -> str:
         ts = int(self._settings.get("last_backup_at", 0))
         if ts <= 0:
-            return "Nenhum backup automático ainda"
-        return datetime.datetime.fromtimestamp(ts).strftime("%d/%m/%Y %H:%M")
+            return tr("No automatic backup yet")
+        return i18n.format_datetime(datetime.datetime.fromtimestamp(ts))
 
     @Property(bool, notify=settingsChanged)
     def notificationsEnabled(self) -> bool:
@@ -687,6 +690,61 @@ class KoinkBackend(QObject):
     def set_tray_available(self, available: bool) -> None:
         self._tray_available = bool(available)
         self.settingsChanged.emit()
+
+    # ---------------- Language, currency and dates ----------------
+    @Property(str, notify=settingsChanged)
+    def currencyCode(self) -> str:
+        """Currency picked in Settings; empty means "follow the system language"."""
+        return str(self._settings.get("currency") or "")
+
+    @Property(str, notify=settingsChanged)
+    def currencySymbol(self) -> str:
+        return i18n.currency_symbol()
+
+    @Property("QVariantList", notify=settingsChanged)
+    def currencyChoices(self) -> list[dict[str, str]]:
+        auto = tr("Automatic ({code}, from the system language)", code=QLocale().currencySymbol(QLocale.CurrencySymbolFormat.CurrencyIsoCode) or "USD")
+        items = [{"code": "", "label": auto}]
+        for code, sym in i18n.CURRENCY_SYMBOLS.items():
+            items.append({"code": code, "label": f"{code} ({sym})"})
+        return items
+
+    @Slot(str)
+    def setCurrency(self, code: str) -> None:
+        clean = (code or "").strip().upper()
+        self._settings["currency"] = clean
+        i18n.set_currency(clean)
+        self._save_settings()
+        self.settingsChanged.emit()
+        self.dataChanged.emit()
+        self.forecastChanged.emit()
+        self.investmentChanged.emit()
+
+    @Slot(float, result=str)
+    def formatMoney(self, value: float) -> str:
+        return i18n.money(value)
+
+    @Property(str, constant=True)
+    def datePlaceholder(self) -> str:
+        """Date format hint for the system language, e.g. MM/DD/YYYY."""
+        return i18n.date_placeholder()
+
+    @Slot(int, int, int, result=str)
+    def formatDateParts(self, year: int, month: int, day: int) -> str:
+        try:
+            return i18n.format_date(datetime.date(int(year), int(month), int(day)))
+        except ValueError:
+            return ""
+
+    @Slot(str, result="QVariantList")
+    def parseDateParts(self, text: str) -> list[int]:
+        """Returns [year, month, day] for a date typed in the app, or [] if invalid."""
+        d = i18n.parse_date(text)
+        return [d.year, d.month, d.day] if d else []
+
+    @Slot(int, int, result=str)
+    def monthYearLabel(self, year: int, month: int) -> str:
+        return i18n.month_year(int(year), int(month))
 
     @Property("QVariantList", notify=dataChanged)
     def budgets(self) -> list[dict[str, Any]]:
@@ -724,11 +782,11 @@ class KoinkBackend(QObject):
 
     @Slot(result=str)
     def currentDateTimeStr(self) -> str:
-        return datetime.datetime.now().strftime("%d/%m/%Y %H:%M")
+        return i18n.format_datetime(datetime.datetime.now())
 
     @Slot(result=str)
     def currentDateStr(self) -> str:
-        return datetime.datetime.now().strftime("%d/%m/%Y")
+        return i18n.format_date(datetime.datetime.now())
 
     @Slot(result=str)
     def currentTimeStr(self) -> str:
@@ -844,9 +902,9 @@ class KoinkBackend(QObject):
             self._recompute_all()
             self.dataChanged.emit()
             self.forecastChanged.emit()
-            self.statusMessage.emit("Lançamento registrado com sucesso.", False)
+            self.statusMessage.emit(tr("Entry saved."), False)
         except Exception as exc:
-            self.statusMessage.emit(f"Erro ao registrar: {exc}", True)
+            self.statusMessage.emit(tr("Could not save the entry: {error}", error=exc), True)
 
     @Slot(int, str, float, int, str, str, int, str, str, str)
     def editTransaction(
@@ -878,15 +936,15 @@ class KoinkBackend(QObject):
                 tags=tags,
             )
             if not ok:
-                self.statusMessage.emit("Lançamento não encontrado.", True)
+                self.statusMessage.emit(tr("Entry not found."), True)
                 return
             self._persist()
             self._recompute_all()
             self.dataChanged.emit()
             self.forecastChanged.emit()
-            self.statusMessage.emit("Lançamento atualizado.", False)
+            self.statusMessage.emit(tr("Entry updated."), False)
         except Exception as exc:
-            self.statusMessage.emit(f"Erro ao atualizar: {exc}", True)
+            self.statusMessage.emit(tr("Could not update the entry: {error}", error=exc), True)
 
     @Slot(str, int, str)
     def setCategoryClassification(self, category_name: str, category_type: int, classification: str) -> None:
@@ -894,8 +952,11 @@ class KoinkBackend(QObject):
             self._persist()
             self._recompute_all()
             self.dataChanged.emit()
-            labels = {"unset": "Não classificado", "fixed": "Fixo", "variable": "Variável"}
-            self.statusMessage.emit(f"Categoria '{category_name.strip()}' definida como {labels.get(classification, classification)}.", False)
+            labels = {"unset": tr("Unclassified"), "fixed": tr("Fixed"), "variable": tr("Variable")}
+            self.statusMessage.emit(
+                tr("Category '{name}' set to {kind}.", name=category_name.strip(), kind=labels.get(classification, classification)),
+                False,
+            )
 
     @Slot(str, int)
     def cycleCategoryClassification(self, category_name: str, category_type: int) -> None:
@@ -910,9 +971,9 @@ class KoinkBackend(QObject):
             self._persist()
             self._recompute_all()
             self.dataChanged.emit()
-            self.statusMessage.emit(f"Categoria '{name.strip()}' criada.", False)
+            self.statusMessage.emit(tr("Category '{name}' created.", name=name.strip()), False)
         except Exception as exc:
-            self.statusMessage.emit(f"Erro ao criar categoria: {exc}", True)
+            self.statusMessage.emit(tr("Could not create the category: {error}", error=exc), True)
 
     @Slot(str)
     def addTag(self, tag_name: str) -> None:
@@ -920,9 +981,9 @@ class KoinkBackend(QObject):
             clean = self._ledger.add_tag(tag_name)
             self._persist()
             self.dataChanged.emit()
-            self.statusMessage.emit(f"Etiqueta #{clean} criada.", False)
+            self.statusMessage.emit(tr("Tag #{tag} created.", tag=clean), False)
         except Exception as exc:
-            self.statusMessage.emit(f"Erro ao criar etiqueta: {exc}", True)
+            self.statusMessage.emit(tr("Could not create the tag: {error}", error=exc), True)
 
     @Slot(str)
     def deleteTag(self, tag_name: str) -> None:
@@ -931,7 +992,7 @@ class KoinkBackend(QObject):
             self._persist()
             self._recompute_all()
             self.dataChanged.emit()
-            self.statusMessage.emit(f"Etiqueta #{clean} removida.", False)
+            self.statusMessage.emit(tr("Tag #{tag} removed.", tag=clean), False)
 
     @Slot(int)
     def deleteTransaction(self, record_id: int) -> None:
@@ -940,28 +1001,34 @@ class KoinkBackend(QObject):
             self._recompute_all()
             self.dataChanged.emit()
             self.forecastChanged.emit()
-            self.statusMessage.emit("Lançamento removido.", False)
+            self.statusMessage.emit(tr("Entry removed."), False)
 
     @Slot(str, result=str)
     def previewCsvPaste(self, csv_text: str) -> str:
         items = parse_csv_transactions(csv_text)
         if not items:
-            return "Nenhum registro válido identificado."
+            return tr("No valid entries found.")
         inc = sum(1 for x in items if x["kind"] == "income")
         exp = sum(1 for x in items if x["kind"] == "expense")
-        tr = sum(1 for x in items if x["kind"] == "transfer")
-        return f"{len(items)} registros detectados: {exp} despesa(s), {inc} receita(s), {tr} transferência(s)."
+        trf = sum(1 for x in items if x["kind"] == "transfer")
+        return tr(
+            "{count} entries found: {expenses} expense(s), {income} income, {transfers} transfer(s).",
+            count=len(items),
+            expenses=exp,
+            income=inc,
+            transfers=trf,
+        )
 
     @Slot(str, int, int)
     def importCsvPaste(self, csv_text: str, default_wallet_id: int, fallback_dest_wallet_id: int) -> None:
         items = parse_csv_transactions(csv_text)
         if not items:
-            self.statusMessage.emit("Nenhum lançamento válido encontrado no CSV.", True)
+            self.statusMessage.emit(tr("No valid entries found in the CSV."), True)
             return
         try:
             self._safety_snapshot("csv")
         except RuntimeError as exc:
-            self.statusMessage.emit(f"Importação cancelada: {exc}", True)
+            self.statusMessage.emit(tr("Import cancelled: {error}", error=exc), True)
             return
         name_to_id = {str(w.get("name") or "").strip().lower(): int(w["id"]) for w in self._ledger.wallets}
         imported = 0
@@ -990,7 +1057,7 @@ class KoinkBackend(QObject):
         self._recompute_all()
         self.dataChanged.emit()
         self.forecastChanged.emit()
-        self.statusMessage.emit(f"{imported} lançamentos importados via CSV!", False)
+        self.statusMessage.emit(tr("{count} entries imported from CSV.", count=imported), False)
 
     @Slot(str, float, int, str, str, int, str, str)
     def addSchedule(
@@ -1007,19 +1074,19 @@ class KoinkBackend(QObject):
         try:
             amt = abs(float(amount))
             if amt <= 0:
-                raise ValueError("Valor deve ser maior que zero.")
+                raise ValueError(tr("The amount must be greater than zero."))
             if kind == "transfer" and transfer_wallet_id == wallet_id:
-                raise ValueError("Carteira de destino deve ser diferente da origem.")
+                raise ValueError(tr("The destination wallet must be different from the source."))
             ts_ms = self._parse_date_to_ms(next_date_str)
             signed = amt if kind == "income" else -amt
             ctype = None if kind == "transfer" else (1 if kind == "income" else 0)
             item = ScheduledItem(
                 id=self._ledger.next_schedule_id(),
-                title=title.strip() or category_name or "Agendamento",
+                title=title.strip() or category_name or tr("Scheduled payment"),
                 value=signed,
                 next_datetime_ms=ts_ms,
                 wallet_id=int(wallet_id),
-                category_name=None if kind == "transfer" else (category_name or "Outros"),
+                category_name=None if kind == "transfer" else (category_name or tr("Other")),
                 category_type=ctype,
                 transfer_wallet_id=int(transfer_wallet_id) if kind == "transfer" else None,
                 frequency=frequency or "monthly",
@@ -1029,9 +1096,9 @@ class KoinkBackend(QObject):
             self._recompute_all()
             self.dataChanged.emit()
             self.forecastChanged.emit()
-            self.statusMessage.emit("Agendamento salvo.", False)
+            self.statusMessage.emit(tr("Scheduled payment saved."), False)
         except Exception as exc:
-            self.statusMessage.emit(f"Erro no agendamento: {exc}", True)
+            self.statusMessage.emit(tr("Could not save the scheduled payment: {error}", error=exc), True)
 
     @Slot(int)
     def executeSchedule(self, schedule_id: int) -> None:
@@ -1046,7 +1113,7 @@ class KoinkBackend(QObject):
                     category_name=s.category_name,
                     transfer_wallet_id=s.transfer_wallet_id,
                     datetime_ms=int(time.time() * 1000),
-                    description=s.description or "Gerado por agendamento",
+                    description=s.description or tr("Created from a scheduled payment"),
                 )
                 nxt = advance_schedule_ms(s.next_datetime_ms, s.frequency)
                 if nxt is None:
@@ -1057,7 +1124,7 @@ class KoinkBackend(QObject):
                 self._recompute_all()
                 self.dataChanged.emit()
                 self.forecastChanged.emit()
-                self.statusMessage.emit(f"Agendamento '{s.title}' efetivado.", False)
+                self.statusMessage.emit(tr("Scheduled payment '{title}' recorded.", title=s.title), False)
                 return
 
     @Slot(int)
@@ -1070,7 +1137,7 @@ class KoinkBackend(QObject):
                 self.dataChanged.emit()
                 self.forecastChanged.emit()
                 self.statusMessage.emit(
-                    "Agendamento marcado como concluído." if not s.active else "Agendamento reaberto.",
+                    tr("Scheduled payment marked as done.") if not s.active else tr("Scheduled payment reopened."),
                     False,
                 )
                 return
@@ -1084,7 +1151,7 @@ class KoinkBackend(QObject):
             self._recompute_all()
             self.dataChanged.emit()
             self.forecastChanged.emit()
-            self.statusMessage.emit("Agendamento removido.", False)
+            self.statusMessage.emit(tr("Scheduled payment removed."), False)
 
     @Slot(int)
     def setForecastDays(self, days: int) -> None:
@@ -1135,9 +1202,9 @@ class KoinkBackend(QObject):
             self._recompute_all()
             self.dataChanged.emit()
             self.forecastChanged.emit()
-            self.statusMessage.emit(f"Carteira '{name.strip()}' criada.", False)
+            self.statusMessage.emit(tr("Wallet '{name}' created.", name=name.strip()), False)
         except Exception as exc:
-            self.statusMessage.emit(f"Erro ao criar carteira: {exc}", True)
+            self.statusMessage.emit(tr("Could not create the wallet: {error}", error=exc), True)
 
     @Slot(int, str, float, str, str, bool, bool)
     @Slot(int, str, float, str, str, bool, bool, bool)
@@ -1164,15 +1231,15 @@ class KoinkBackend(QObject):
                 exclude_from_reports=exclude_from_reports,
             )
             if not ok:
-                self.statusMessage.emit("Carteira não encontrada.", True)
+                self.statusMessage.emit(tr("Wallet not found."), True)
                 return
             self._persist()
             self._recompute_all()
             self.dataChanged.emit()
             self.forecastChanged.emit()
-            self.statusMessage.emit(f"Carteira '{name.strip()}' atualizada.", False)
+            self.statusMessage.emit(tr("Wallet '{name}' updated.", name=name.strip()), False)
         except Exception as exc:
-            self.statusMessage.emit(f"Erro ao editar carteira: {exc}", True)
+            self.statusMessage.emit(tr("Could not edit the wallet: {error}", error=exc), True)
 
     @Slot(str, float)
     def setBudget(self, category_name: str, monthly_limit: float) -> None:
@@ -1181,9 +1248,9 @@ class KoinkBackend(QObject):
             self._persist()
             self._recompute_all()
             self.dataChanged.emit()
-            self.statusMessage.emit(f"Orçamento de '{category_name}' salvo.", False)
+            self.statusMessage.emit(tr("Budget for '{name}' saved.", name=category_name), False)
         except Exception as exc:
-            self.statusMessage.emit(f"Erro no orçamento: {exc}", True)
+            self.statusMessage.emit(tr("Could not save the budget: {error}", error=exc), True)
 
     @Slot(str)
     def deleteBudget(self, category_name: str) -> None:
@@ -1191,7 +1258,7 @@ class KoinkBackend(QObject):
             self._persist()
             self._recompute_all()
             self.dataChanged.emit()
-            self.statusMessage.emit(f"Orçamento de '{category_name}' removido.", False)
+            self.statusMessage.emit(tr("Budget for '{name}' removed.", name=category_name), False)
 
     @Slot(bool)
     def setMinimizeToTray(self, enabled: bool) -> None:
@@ -1199,7 +1266,7 @@ class KoinkBackend(QObject):
         self._save_settings()
         self.settingsChanged.emit()
         self.statusMessage.emit(
-            "Minimizar para bandeja ativado." if enabled else "Fechar encerrará o Koin completamente.",
+            tr("Minimize to the system tray turned on.") if enabled else tr("Closing the window will quit Koin."),
             False,
         )
 
@@ -1222,12 +1289,12 @@ class KoinkBackend(QObject):
                     "kind": str(h.get("kind") or "deposit"),
                     "amount": round(float(h.get("amount") or 0.0), 2),
                     "wallet_name": wname,
-                    "date_str": dt.strftime("%d/%m/%Y %H:%M"),
+                    "date_str": i18n.format_datetime(dt),
                     "note": str(h.get("note") or ""),
                 })
             out.append({
                 "id": int(v.get("id") or 0),
-                "name": str(v.get("name") or "Cofre"),
+                "name": str(v.get("name") or tr("Vault")),
                 "balance": bal,
                 "goal": goal,
                 "progress_pct": pct,
@@ -1253,9 +1320,9 @@ class KoinkBackend(QObject):
             )
             self._persist()
             self.dataChanged.emit()
-            self.statusMessage.emit(f"Cofre '{name.strip()}' criado (fora do resumo das contas).", False)
+            self.statusMessage.emit(tr("Vault '{name}' created (kept out of the account totals).", name=name.strip()), False)
         except Exception as exc:
-            self.statusMessage.emit(f"Erro ao criar cofre: {exc}", True)
+            self.statusMessage.emit(tr("Could not create the vault: {error}", error=exc), True)
 
     @Slot(int, str, float, str, str)
     def editVault(self, vault_id: int, name: str, goal: float, color_hex: str, notes: str) -> None:
@@ -1268,20 +1335,20 @@ class KoinkBackend(QObject):
                 notes=notes,
             )
             if not ok:
-                self.statusMessage.emit("Cofre não encontrado.", True)
+                self.statusMessage.emit(tr("Vault not found."), True)
                 return
             self._persist()
             self.dataChanged.emit()
-            self.statusMessage.emit(f"Cofre '{name.strip()}' atualizado.", False)
+            self.statusMessage.emit(tr("Vault '{name}' updated.", name=name.strip()), False)
         except Exception as exc:
-            self.statusMessage.emit(f"Erro ao atualizar cofre: {exc}", True)
+            self.statusMessage.emit(tr("Could not update the vault: {error}", error=exc), True)
 
     @Slot(int)
     def deleteVault(self, vault_id: int) -> None:
         if self._ledger.delete_vault(vault_id):
             self._persist()
             self.dataChanged.emit()
-            self.statusMessage.emit("Cofre removido.", False)
+            self.statusMessage.emit(tr("Vault removed."), False)
 
     @Slot(int, str, float, int, str, str)
     def moveVaultFunds(
@@ -1308,10 +1375,10 @@ class KoinkBackend(QObject):
             self._recompute_all()
             self.dataChanged.emit()
             self.forecastChanged.emit()
-            label = "Depósito registrado no cofre." if kind == "deposit" else "Resgate registrado do cofre."
+            label = tr("Deposit to the vault recorded.") if kind == "deposit" else tr("Withdrawal from the vault recorded.")
             self.statusMessage.emit(label, False)
         except Exception as exc:
-            self.statusMessage.emit(f"Erro no cofre: {exc}", True)
+            self.statusMessage.emit(tr("Vault error: {error}", error=exc), True)
 
     # ---------------- Bloqueio por Senha & Recuperação ----------------
     @Property(bool, notify=lockChanged)
@@ -1370,7 +1437,7 @@ class KoinkBackend(QObject):
         self._save_settings()
         self.privacyChanged.emit()
         self.statusMessage.emit(
-            "Modo privacidade ativado: saldos ocultos." if val else "Saldos visíveis novamente.",
+            tr("Privacy mode on: balances hidden.") if val else tr("Balances visible again."),
             False,
         )
 
@@ -1389,7 +1456,7 @@ class KoinkBackend(QObject):
         self._last_activity_at = time.monotonic()
         self._save_settings()
         self.settingsChanged.emit()
-        self.statusMessage.emit("Preferências de bloqueio automático salvas.", False)
+        self.statusMessage.emit(tr("Auto-lock preferences saved."), False)
 
     @Slot()
     def recordActivity(self) -> None:
@@ -1410,7 +1477,7 @@ class KoinkBackend(QObject):
     @Slot()
     def lockNow(self) -> None:
         if not self.lockEnabled:
-            self.statusMessage.emit("Configure uma senha de bloqueio em Configurações → Segurança.", True)
+            self.statusMessage.emit(tr("Set a lock password in Settings → Security."), True)
             return
         self._is_locked = True
         self.lockChanged.emit()
@@ -1420,7 +1487,7 @@ class KoinkBackend(QObject):
         now = int(time.time())
         if now < self._lock_cooldown_until:
             wait_s = self._lock_cooldown_until - now
-            self.statusMessage.emit(f"Muitas tentativas. Aguarde {wait_s}s.", True)
+            self.statusMessage.emit(tr("Too many attempts. Wait {seconds}s.", seconds=wait_s), True)
             return False
         if verify_secret(password, self._settings.get("lock_password_record")):
             self._reset_lockout()
@@ -1435,9 +1502,9 @@ class KoinkBackend(QObject):
             self._lock_cooldown_until = now + wait
             self._lockout_level += 1
             self._failed_unlocks = 0
-            self.statusMessage.emit(f"Senha incorreta. Bloqueado temporariamente por {wait}s.", True)
+            self.statusMessage.emit(tr("Wrong password. Locked for {seconds}s.", seconds=wait), True)
         else:
-            self.statusMessage.emit("Senha incorreta.", True)
+            self.statusMessage.emit(tr("Wrong password."), True)
         self._persist_lockout()
         return False
 
@@ -1458,7 +1525,7 @@ class KoinkBackend(QObject):
     @Slot(str, str, result=bool)
     def enablePasswordLock(self, new_password: str, recovery_email: str) -> bool:
         if len(new_password) < MIN_PASSWORD_LEN:
-            self.statusMessage.emit(f"A senha deve ter pelo menos {MIN_PASSWORD_LEN} caracteres.", True)
+            self.statusMessage.emit(tr("The password must have at least {count} characters.", count=MIN_PASSWORD_LEN), True)
             return False
         self._settings["lock_password_record"] = hash_secret(new_password)
         self._settings["lock_enabled"] = True
@@ -1468,34 +1535,34 @@ class KoinkBackend(QObject):
         self._save_settings()
         self.lockChanged.emit()
         self.settingsChanged.emit()
-        self.statusMessage.emit("Bloqueio por senha ativado!", False)
+        self.statusMessage.emit(tr("Password lock turned on."), False)
         return True
 
     @Slot(str, str, result=bool)
     def changePasswordLock(self, current_password: str, new_password: str) -> bool:
         if not verify_secret(current_password, self._settings.get("lock_password_record")):
-            self.statusMessage.emit("Senha atual incorreta.", True)
+            self.statusMessage.emit(tr("The current password is wrong."), True)
             return False
         if len(new_password) < MIN_PASSWORD_LEN:
-            self.statusMessage.emit(f"A nova senha deve ter pelo menos {MIN_PASSWORD_LEN} caracteres.", True)
+            self.statusMessage.emit(tr("The new password must have at least {count} characters.", count=MIN_PASSWORD_LEN), True)
             return False
         self._settings["lock_password_record"] = hash_secret(new_password)
         self._save_settings()
         self.lockChanged.emit()
-        self.statusMessage.emit("Senha alterada com sucesso.", False)
+        self.statusMessage.emit(tr("Password changed."), False)
         return True
 
     @Slot(str, result=bool)
     def disablePasswordLock(self, current_password: str) -> bool:
         if self.lockEnabled and not verify_secret(current_password, self._settings.get("lock_password_record")):
-            self.statusMessage.emit("Senha atual incorreta.", True)
+            self.statusMessage.emit(tr("The current password is wrong."), True)
             return False
         self._settings["lock_enabled"] = False
         self._settings["lock_password_record"] = None
         self._is_locked = False
         self._save_settings()
         self.lockChanged.emit()
-        self.statusMessage.emit("Bloqueio por senha desativado.", False)
+        self.statusMessage.emit(tr("Password lock turned off."), False)
         return True
 
     @Slot(str, result=str)
@@ -1508,10 +1575,10 @@ class KoinkBackend(QObject):
             self._settings["reset_code_record"] = record
             self._save_settings()
             self.lockChanged.emit()
-            self.statusMessage.emit(f"Arquivo de reset salvo em {path.name}", False)
+            self.statusMessage.emit(tr("Reset file saved as {file}", file=path.name), False)
             return code
         except Exception as exc:
-            self.statusMessage.emit(f"Erro ao gerar arquivo de reset: {exc}", True)
+            self.statusMessage.emit(tr("Could not create the reset file: {error}", error=exc), True)
             return ""
 
     @Slot(str, result=str)
@@ -1520,17 +1587,17 @@ class KoinkBackend(QObject):
             path = self._resolve_path(file_url_or_path)
             return extract_reset_code_from_file(path)
         except Exception as exc:
-            self.statusMessage.emit(f"Arquivo de reset inválido: {exc}", True)
+            self.statusMessage.emit(tr("Invalid reset file: {error}", error=exc), True)
             return ""
 
     @Slot(str, str, result=bool)
     def recoverWithResetCode(self, code: str, new_password: str) -> bool:
         if len(new_password) < MIN_PASSWORD_LEN:
-            self.statusMessage.emit(f"A nova senha deve ter pelo menos {MIN_PASSWORD_LEN} caracteres.", True)
+            self.statusMessage.emit(tr("The new password must have at least {count} characters.", count=MIN_PASSWORD_LEN), True)
             return False
         clean_code = code.strip().upper()
         if not verify_secret(clean_code, self._settings.get("reset_code_record")):
-            self.statusMessage.emit("Código de reset inválido.", True)
+            self.statusMessage.emit(tr("Invalid reset code."), True)
             return False
         self._settings["lock_password_record"] = hash_secret(new_password)
         self._settings["lock_enabled"] = True
@@ -1540,7 +1607,7 @@ class KoinkBackend(QObject):
         self._reset_lockout()
         self._save_settings()
         self.lockChanged.emit()
-        self.statusMessage.emit("Senha redefinida com código de reset. Gere um novo arquivo de reset!", False)
+        self.statusMessage.emit(tr("Password reset with the reset code. Create a new reset file!"), False)
         return True
 
     @Slot(str, str, int, str, str, bool)
@@ -1562,7 +1629,7 @@ class KoinkBackend(QObject):
         self._settings["smtp_ssl"] = bool(smtp_ssl)
         self._save_settings()
         self.settingsChanged.emit()
-        self.statusMessage.emit("Configurações de recuperação por e-mail salvas.", False)
+        self.statusMessage.emit(tr("E-mail recovery settings saved."), False)
 
     @Slot()
     def requestEmailRecoveryCode(self) -> None:
@@ -1573,7 +1640,7 @@ class KoinkBackend(QObject):
         pwd = self._get_secret("smtp_password")
         use_ssl = bool(self._settings.get("smtp_ssl", False))
         if not to_email or not host:
-            self.recoveryEmailResult.emit(False, "E-mail ou servidor SMTP não configurado em Configurações → Segurança.")
+            self.recoveryEmailResult.emit(False, tr("E-mail or SMTP server not set in Settings → Security."))
             return
 
         otp, record = generate_email_otp()
@@ -1582,9 +1649,9 @@ class KoinkBackend(QObject):
         def _send() -> None:
             try:
                 send_recovery_email(to_email, otp, host, port, user, pwd, use_ssl=use_ssl)
-                self._emailSendDone.emit(True, f"Código enviado para {to_email} (válido por 15 min).")
+                self._emailSendDone.emit(True, tr("Code sent to {email} (valid for 15 min).", email=to_email))
             except Exception as exc:
-                self._emailSendDone.emit(False, f"Falha ao enviar e-mail: {exc}")
+                self._emailSendDone.emit(False, tr("Could not send the e-mail: {error}", error=exc))
 
         threading.Thread(target=_send, daemon=True).start()
 
@@ -1596,10 +1663,10 @@ class KoinkBackend(QObject):
     @Slot(str, str, result=bool)
     def recoverWithEmailOtp(self, otp: str, new_password: str) -> bool:
         if len(new_password) < MIN_PASSWORD_LEN:
-            self.statusMessage.emit(f"A nova senha deve ter pelo menos {MIN_PASSWORD_LEN} caracteres.", True)
+            self.statusMessage.emit(tr("The new password must have at least {count} characters.", count=MIN_PASSWORD_LEN), True)
             return False
         if not verify_email_otp(otp, self._pending_otp_record):
-            self.statusMessage.emit("Código de e-mail inválido ou expirado.", True)
+            self.statusMessage.emit(tr("Invalid or expired e-mail code."), True)
             return False
         self._pending_otp_record = None
         self._settings["lock_password_record"] = hash_secret(new_password)
@@ -1609,7 +1676,7 @@ class KoinkBackend(QObject):
         self._reset_lockout()
         self._save_settings()
         self.lockChanged.emit()
-        self.statusMessage.emit("Senha redefinida com sucesso via código de e-mail!", False)
+        self.statusMessage.emit(tr("Password reset with the e-mail code."), False)
         return True
 
     # ---------------- Backups & Settings ----------------
@@ -1635,7 +1702,7 @@ class KoinkBackend(QObject):
             self._set_secret("auto_backup_password", auto_backup_password)
         self._save_settings()
         self.settingsChanged.emit()
-        self.statusMessage.emit("Configurações de backup e notificações salvas.", False)
+        self.statusMessage.emit(tr("Backup and notification settings saved."), False)
 
     @Slot()
     def runBackupNow(self) -> None:
@@ -1646,7 +1713,7 @@ class KoinkBackend(QObject):
             enc_pwd = self._get_secret("auto_backup_password") if enc_enabled else ""
             if enc_enabled and not enc_pwd:
                 self.statusMessage.emit(
-                    "Senha do backup criptografado não encontrada: salvando backup sem criptografia.", True
+                    tr("Encrypted backup password not found: saving the backup without encryption."), True
                 )
             if enc_enabled and enc_pwd:
                 out_path = dest_dir / f"koin_{stamp}.kbackup.enc"
@@ -1658,9 +1725,9 @@ class KoinkBackend(QObject):
             self._settings["last_backup_at"] = int(time.time())
             self._save_settings()
             self.settingsChanged.emit()
-            self.statusMessage.emit(f"Backup Koin salvo em {out_path.name}", False)
+            self.statusMessage.emit(tr("Koin backup saved as {file}", file=out_path.name), False)
         except Exception as exc:
-            self.statusMessage.emit(f"Erro ao salvar backup: {exc}", True)
+            self.statusMessage.emit(tr("Could not save the backup: {error}", error=exc), True)
 
     @Slot(str)
     def importBackupFile(self, file_url_or_path: str) -> None:
@@ -1679,10 +1746,10 @@ class KoinkBackend(QObject):
             self.dataChanged.emit()
             self.forecastChanged.emit()
             self.statusMessage.emit(
-                f"Backup importado: {path.name} (dados anteriores guardados em {snap.name})", False
+                tr("Backup imported: {file} (previous data kept in {snapshot})", file=path.name, snapshot=snap.name), False
             )
         except Exception as exc:
-            self.statusMessage.emit(f"Falha ao importar backup: {exc}", True)
+            self.statusMessage.emit(tr("Could not import the backup: {error}", error=exc), True)
 
     @Slot(str, str, result=bool)
     def importEncryptedBackupFile(self, file_url_or_path: str, password: str) -> bool:
@@ -1697,10 +1764,10 @@ class KoinkBackend(QObject):
             self._recompute_all()
             self.dataChanged.emit()
             self.forecastChanged.emit()
-            self.statusMessage.emit(f"Backup criptografado importado: {path.name}", False)
+            self.statusMessage.emit(tr("Encrypted backup imported: {file}", file=path.name), False)
             return True
         except Exception as exc:
-            self.statusMessage.emit(f"Falha ao resgatar backup: {exc}", True)
+            self.statusMessage.emit(tr("Could not restore the backup: {error}", error=exc), True)
             return False
 
     @Slot(str)
@@ -1709,12 +1776,12 @@ class KoinkBackend(QObject):
         try:
             if path.name.endswith("_obackup.json"):
                 self._ledger.save_oinkoin_backup(path)
-                self.statusMessage.emit(f"Backup Oinkoin exportado: {path.name}", False)
+                self.statusMessage.emit(tr("Oinkoin-format backup exported: {file}", file=path.name), False)
             else:
                 self._ledger.save_koin_backup(path)
-                self.statusMessage.emit(f"Backup Koin exportado: {path.name}", False)
+                self.statusMessage.emit(tr("Koin backup exported: {file}", file=path.name), False)
         except Exception as exc:
-            self.statusMessage.emit(f"Falha ao exportar backup: {exc}", True)
+            self.statusMessage.emit(tr("Could not export the backup: {error}", error=exc), True)
 
     @Slot(str, str, result=bool)
     def exportEncryptedBackupFile(self, file_url_or_path: str, password: str) -> bool:
@@ -1723,10 +1790,10 @@ class KoinkBackend(QObject):
             path = Path(str(path) + ".kbackup.enc")
         try:
             self._ledger.save_encrypted_koin_backup(path, password)
-            self.statusMessage.emit(f"Backup criptografado exportado: {path.name}", False)
+            self.statusMessage.emit(tr("Encrypted backup exported: {file}", file=path.name), False)
             return True
         except Exception as exc:
-            self.statusMessage.emit(f"Falha ao exportar backup criptografado: {exc}", True)
+            self.statusMessage.emit(tr("Could not export the encrypted backup: {error}", error=exc), True)
             return False
 
     @Slot()
@@ -1734,7 +1801,7 @@ class KoinkBackend(QObject):
         bdir = Path(self._settings.get("backup_dir") or DEFAULT_BACKUP_DIR)
         latest = find_latest_oinkoin_backup(bdir) or find_latest_oinkoin_backup(DEFAULT_BACKUP_DIR)
         if latest is None:
-            self.statusMessage.emit("Nenhum arquivo *_obackup.json encontrado na pasta configurada.", True)
+            self.statusMessage.emit(tr("No *_obackup.json file found in the backup folder."), True)
             return
         self.importBackupFile(str(latest))
 
@@ -1755,9 +1822,9 @@ class KoinkBackend(QObject):
                 end_date=self._custom_end if self._period_days == 0 else "",
                 wallet_id=wid,
             )
-            self.statusMessage.emit(f"CSV exportado ({cnt} reg., {lbl}): {path.name}", False)
+            self.statusMessage.emit(tr("CSV exported ({count} entries, {period}): {file}", count=cnt, period=lbl, file=path.name), False)
         except Exception as exc:
-            self.statusMessage.emit(f"Erro ao exportar CSV: {exc}", True)
+            self.statusMessage.emit(tr("Could not export the CSV: {error}", error=exc), True)
 
     @Slot(str)
     def exportXlsxReport(self, file_url_or_path: str) -> None:
@@ -1774,9 +1841,9 @@ class KoinkBackend(QObject):
                 end_date=self._custom_end if self._period_days == 0 else "",
                 wallet_id=wid,
             )
-            self.statusMessage.emit(f"Planilha XLSX exportada ({cnt} reg., {lbl}): {path.name}", False)
+            self.statusMessage.emit(tr("XLSX spreadsheet exported ({count} entries, {period}): {file}", count=cnt, period=lbl, file=path.name), False)
         except Exception as exc:
-            self.statusMessage.emit(f"Erro ao exportar planilha: {exc}", True)
+            self.statusMessage.emit(tr("Could not export the spreadsheet: {error}", error=exc), True)
 
     @Slot(str)
     @Slot(str, bool)
@@ -1797,9 +1864,9 @@ class KoinkBackend(QObject):
                 wallet_id=wid,
                 include_records=bool(include_records),
             )
-            self.statusMessage.emit(f"PDF analítico gerado ({cnt} reg., {lbl}): {path.name}", False)
+            self.statusMessage.emit(tr("PDF report created ({count} entries, {period}): {file}", count=cnt, period=lbl, file=path.name), False)
         except Exception as exc:
-            self.statusMessage.emit(f"Erro ao gerar PDF: {exc}", True)
+            self.statusMessage.emit(tr("Could not create the PDF: {error}", error=exc), True)
 
     # ---------------- Ollama ----------------
     @Slot()
@@ -1807,7 +1874,7 @@ class KoinkBackend(QObject):
         self._ollama_models = list_ollama_models()
         self.ollamaChanged.emit()
         if not self._ollama_models:
-            self.statusMessage.emit("Nenhum modelo Ollama encontrado em 127.0.0.1:11434.", True)
+            self.statusMessage.emit(tr("No Ollama model found at 127.0.0.1:11434."), True)
 
     @Slot(str)
     def runOllamaAnalysis(self, model_name: str) -> None:
@@ -1815,10 +1882,10 @@ class KoinkBackend(QObject):
             return
         model = model_name.strip() or (self._ollama_models[0] if self._ollama_models else "")
         if not model:
-            self.statusMessage.emit("Selecione ou atualize um modelo Ollama primeiro.", True)
+            self.statusMessage.emit(tr("Select or refresh an Ollama model first."), True)
             return
         self._ollama_busy = True
-        self._ollama_result = "Analisando seus dados financeiros com " + model + "..."
+        self._ollama_result = tr("Analyzing your finances with {model}…", model=model)
         self.ollamaChanged.emit()
 
         bal = self._ledger.total_balance()
@@ -1842,7 +1909,7 @@ class KoinkBackend(QObject):
         if is_error:
             self.statusMessage.emit(text, True)
         else:
-            self.statusMessage.emit("Análise Ollama concluída!", False)
+            self.statusMessage.emit(tr("Ollama analysis finished."), False)
 
     # ---------------- Notifications & Periodic Tick ----------------
     @Slot()
@@ -1859,7 +1926,7 @@ class KoinkBackend(QObject):
         )
         ok = send_desktop_notification(title, body)
         self.statusMessage.emit(
-            "Notificação enviada para o Plasma!" if ok else "notify-send não disponível.",
+            tr("Notification sent to Plasma.") if ok else tr("notify-send is not available."),
             not ok,
         )
 
@@ -1879,7 +1946,7 @@ class KoinkBackend(QObject):
             due_cnt, due_lines = due_schedules_summary(self._ledger.schedules)
             if due_cnt > 0 and self._settings.get("last_due_notified_date") != today_str:
                 send_desktop_notification(
-                    f"Koin • {due_cnt} agendamento(s) próximo(s)/vencido(s)",
+                    tr("Koin • {count} scheduled payment(s) due soon or overdue", count=due_cnt),
                     " | ".join(due_lines[:3]),
                     urgency="critical",
                 )
@@ -1915,20 +1982,10 @@ class KoinkBackend(QObject):
         s = (date_str or "").strip()
         if not s:
             return int(time.time() * 1000)
-        formats = (
-            "%d/%m/%Y %H:%M:%S",
-            "%d/%m/%Y %H:%M",
-            "%d/%m/%Y",
-            "%Y-%m-%d %H:%M:%S",
-            "%Y-%m-%d %H:%M",
-            "%Y-%m-%dT%H:%M:%S",
-            "%Y-%m-%dT%H:%M",
-            "%Y-%m-%d",
+        dt = i18n.parse_datetime(s)
+        if dt is not None:
+            return int(dt.timestamp() * 1000)
+        example = i18n.format_datetime(datetime.datetime(2026, 11, 22, 14, 30))
+        raise ValueError(
+            tr("Invalid date and time. Use {format} HH:MM (e.g. {example}).", format=i18n.date_placeholder(), example=example)
         )
-        for fmt in formats:
-            try:
-                dt = datetime.datetime.strptime(s, fmt)
-                return int(dt.timestamp() * 1000)
-            except ValueError:
-                continue
-        raise ValueError("Data e hora inválidas. Use DD/MM/AAAA HH:MM (ex: 22/11/2026 14:30).")

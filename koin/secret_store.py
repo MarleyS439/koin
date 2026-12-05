@@ -12,7 +12,7 @@ import os
 import shutil
 import subprocess
 
-_SERVICE = "org.kde.koin"
+_SERVICE = "org.kde.koin"  # kept from earlier versions so saved passwords keep working
 _TIMEOUT = 20
 
 

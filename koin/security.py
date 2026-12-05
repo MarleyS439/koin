@@ -24,6 +24,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from .fileio import atomic_write_text
+from .i18n import tr
 
 SCRYPT_N = 16384
 SCRYPT_R = 8
@@ -111,10 +112,10 @@ def extract_reset_code_from_file(path: Path) -> str:
     """Lê o código de recuperação de um arquivo .kreset."""
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or data.get("type") != "koink_password_reset":
-        raise ValueError("Arquivo de recuperação inválido.")
+        raise ValueError(tr("Invalid recovery file."))
     code = str(data.get("reset_code") or "").strip().upper()
     if not code:
-        raise ValueError("Código de recuperação ausente no arquivo.")
+        raise ValueError(tr("The recovery code is missing from the file."))
     return code
 
 
@@ -145,17 +146,20 @@ def send_recovery_email(
 ) -> None:
     """Envia código de recuperação por e-mail via SMTP TLS/SSL."""
     if not to_email.strip() or not smtp_host.strip():
-        raise ValueError("Informe o e-mail de destino e o servidor SMTP.")
+        raise ValueError(tr("Enter the destination e-mail and the SMTP server."))
 
     msg = EmailMessage()
-    msg["Subject"] = "Koin — Código de recuperação de acesso"
+    msg["Subject"] = tr("Koin — access recovery code")
     msg["From"] = smtp_user.strip() or to_email.strip()
     msg["To"] = to_email.strip()
     msg.set_content(
-        "Olá,\n\n"
-        f"Seu código de recuperação do Koin é: {otp_code}\n\n"
-        "Este código expira em 15 minutos.\n"
-        "Se você não solicitou esta recuperação, ignore este e-mail.\n"
+        tr(
+            "Hello,\n\n"
+            "Your Koin recovery code is: {code}\n\n"
+            "This code expires in 15 minutes.\n"
+            "If you did not request this recovery, ignore this e-mail.\n",
+            code=otp_code,
+        )
     )
 
     port = int(smtp_port or (465 if use_ssl else 587))
@@ -177,7 +181,7 @@ def send_recovery_email(
 def encrypt_backup_payload(data: dict[str, Any], password: str) -> dict[str, Any]:
     """Criptografa um dicionário de backup usando scrypt + AES-256-GCM."""
     if not password:
-        raise ValueError("Informe uma senha para criptografar o backup.")
+        raise ValueError(tr("Enter a password to encrypt the backup."))
     plaintext = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     salt = secrets.token_bytes(16)
     nonce = secrets.token_bytes(12)
@@ -200,9 +204,9 @@ def encrypt_backup_payload(data: dict[str, Any], password: str) -> dict[str, Any
 def decrypt_backup_payload(envelope: dict[str, Any], password: str) -> dict[str, Any]:
     """Descriptografa um envelope .kbackup.enc validando a senha e integridade."""
     if not password:
-        raise ValueError("Informe a senha do backup.")
+        raise ValueError(tr("Enter the backup password."))
     if not isinstance(envelope, dict) or "koin_encrypted_backup" not in envelope:
-        raise ValueError("Arquivo não é um backup criptografado do Koin.")
+        raise ValueError(tr("This file is not an encrypted Koin backup."))
     try:
         salt = _b64d(str(envelope["salt"]))
         nonce = _b64d(str(envelope["nonce"]))
@@ -214,7 +218,7 @@ def decrypt_backup_payload(envelope: dict[str, Any], password: str) -> dict[str,
         plaintext = AESGCM(key).decrypt(nonce, ciphertext, BACKUP_AAD)
         return json.loads(plaintext.decode("utf-8"))
     except InvalidTag as exc:
-        raise ValueError("Senha incorreta ou arquivo de backup corrompido.") from exc
+        raise ValueError(tr("Wrong password or damaged backup file.")) from exc
 
 
 def is_encrypted_backup_file(path: Path) -> bool:

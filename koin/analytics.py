@@ -9,9 +9,12 @@ import time
 from collections import defaultdict
 from typing import Any
 
+from .i18n import day_month_format, format_date, money, month_name, month_year, number, parse_date, tr, weekday_name
 from .oinkoin_format import OinkoinLedger, ScheduledItem, argb_str_to_hex
 
-WEEKDAY_NAMES_PT = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
+
+def _kind_label(kind: str) -> str:
+    return {"income": tr("Income"), "expense": tr("Expense"), "transfer": tr("Transfer")}.get(kind, kind)
 
 
 def _dt_from_ms(ms: int) -> datetime.datetime:
@@ -19,15 +22,7 @@ def _dt_from_ms(ms: int) -> datetime.datetime:
 
 
 def _parse_date_opt(s: str) -> datetime.date | None:
-    txt = (s or "").strip()
-    if not txt:
-        return None
-    for fmt in ("%d/%m/%Y", "%Y-%m-%d"):
-        try:
-            return datetime.datetime.strptime(txt, fmt).date()
-        except ValueError:
-            continue
-    return None
+    return parse_date(s)
 
 
 def filter_records_by_period(
@@ -61,7 +56,7 @@ def filter_records_by_period(
         s_ms = int(datetime.datetime.combine(sd, datetime.time.min).timestamp() * 1000)
         e_ms = int(datetime.datetime.combine(ed, datetime.time.max).timestamp() * 1000)
         filtered = [r for r in base_records if s_ms <= int(r.get("datetime") or 0) <= e_ms]
-        return filtered, f"{sd.strftime('%d/%m/%Y')} a {ed.strftime('%d/%m/%Y')}"
+        return filtered, tr("{start} to {end}", start=format_date(sd), end=format_date(ed))
 
     if days == -2:
         now_dt = _dt_from_ms(now_ms) if now_ms is not None else datetime.datetime.now()
@@ -71,16 +66,16 @@ def filter_records_by_period(
         s_ms = int(first_day.timestamp() * 1000)
         e_ms = int(last_day.timestamp() * 1000)
         filtered = [r for r in base_records if s_ms <= int(r.get("datetime") or 0) <= e_ms]
-        return filtered, f"Mês Atual ({now_dt.strftime('%m/%Y')})"
+        return filtered, tr("This month ({month})", month=f"{month_name(now_dt.month)} {now_dt.year}")
 
     if days is not None and days > 0:
         latest = max((int(r.get("datetime") or 0) for r in base_records), default=0)
         anchor = now_ms if now_ms is not None else max(int(time.time() * 1000), latest)
         cutoff = anchor - days * 86_400_000
         filtered = [r for r in base_records if cutoff <= int(r.get("datetime") or 0) <= anchor]
-        return filtered, f"Últimos {days} dias"
+        return filtered, tr("Last {days} days", days=days)
 
-    return list(base_records), "Todo o histórico"
+    return list(base_records), tr("All history")
 
 
 def advance_schedule_ms(ms: int, frequency: str) -> int | None:
@@ -165,7 +160,7 @@ def analyze_behavior(
             continue
         val = float(r.get("value") or 0.0)
         if r.get("category_type") == 0 or val < 0:
-            cat_baseline[str(r.get("category_name") or "Sem categoria")].append(abs(val))
+            cat_baseline[str(r.get("category_name") or tr("Uncategorized"))].append(abs(val))
 
     for r in records:
         ts = int(r.get("datetime") or 0)
@@ -206,7 +201,7 @@ def analyze_behavior(
                 micro_count += 1
                 micro_total += amt
 
-            cat = str(r.get("category_name") or "Sem categoria")
+            cat = str(r.get("category_name") or tr("Uncategorized"))
             cat_totals[cat] += amt
             cat_counts[cat] += 1
             if cls == "variable":
@@ -217,7 +212,7 @@ def analyze_behavior(
                     "title": str(r.get("title") or cat),
                     "category": cat,
                     "amount": amt,
-                    "date": dt.strftime("%d/%m/%Y"),
+                    "date": format_date(dt),
                     "cls": cls,
                 }
             )
@@ -238,7 +233,7 @@ def analyze_behavior(
                     "title": str(r.get("title") or cat),
                     "amount": amt,
                     "category": cat,
-                    "date": dt.strftime("%d/%m/%Y"),
+                    "date": format_date(dt),
                 }
 
     # Série mensal: usa até 12 meses de histórico (respeitando carteira selecionada, mas sem travar em 1 mês quando 'Mês Atual' está ativo)
@@ -274,7 +269,7 @@ def analyze_behavior(
         monthly_series.append(
             {
                 "month": ym,
-                "label": f"{ym[5:7]}/{ym[2:4]}",
+                "label": f"{month_name(int(ym[5:7]), short=True).rstrip('.')}/{ym[2:4]}",
                 "income": round(inc, 2),
                 "expense": round(exp, 2),
                 "net": round(net, 2),
@@ -295,7 +290,7 @@ def analyze_behavior(
         val = float(r.get("value") or 0.0)
         if r.get("category_type") == 0 or val < 0:
             if _dt_from_ms(int(r.get("datetime") or 0)).strftime("%Y-%m") == ref_ym:
-                ref_cat_totals[str(r.get("category_name") or "Sem categoria")] += abs(val)
+                ref_cat_totals[str(r.get("category_name") or tr("Uncategorized"))] += abs(val)
 
     top_categories: list[dict[str, Any]] = []
     for cat, tot in sorted(cat_totals.items(), key=lambda x: x[1], reverse=True)[:8]:
@@ -313,7 +308,7 @@ def analyze_behavior(
 
     weekday_pattern = [
         {
-            "day": WEEKDAY_NAMES_PT[i],
+            "day": weekday_name(i),
             "total": round(weekday_totals[i], 2),
             "count": weekday_counts[i],
             "avg": round(weekday_totals[i] / weekday_counts[i], 2) if weekday_counts[i] else 0.0,
@@ -361,27 +356,31 @@ def analyze_behavior(
 
     if not has_enough_data:
         insights.append(
-            f"Amostra ainda pequena no período '{period_label}' ({len(expense_values)} despesas). "
-            "Continue registrando para análises e previsões mais confiáveis."
+            tr(
+                "Small sample in the period '{period}' ({count} expenses). "
+                "Keep recording for more reliable analyses and forecasts.",
+                period=period_label,
+                count=len(expense_values),
+            )
         )
     elif overall_savings_rate >= 20:
-        insights.append(f"Taxa de poupança saudável ({overall_savings_rate:.1f}%) no período '{period_label}'.")
+        insights.append(tr("Healthy savings rate ({rate}%) in the period '{period}'.", rate=number(overall_savings_rate), period=period_label))
     elif overall_savings_rate > 0:
-        insights.append(f"Taxa de poupança positiva ({overall_savings_rate:.1f}%), abaixo da meta recomendada de 20%.")
+        insights.append(tr("Positive savings rate ({rate}%), below the recommended 20% target.", rate=number(overall_savings_rate)))
     elif total_income > 0:
         if raw_savings_rate < -100.0:
-            insights.append(f"Alerta: despesas superam bastante as receitas registradas em '{period_label}'.")
+            insights.append(tr("Warning: expenses are far above the income recorded in '{period}'.", period=period_label))
         else:
-            insights.append(f"Alerta: despesas superam receitas em '{period_label}' (taxa {overall_savings_rate:.1f}%).")
+            insights.append(tr("Warning: expenses exceed income in '{period}' (rate {rate}%).", period=period_label, rate=number(overall_savings_rate)))
 
     if 0 < runway_days <= 3650:
-        insights.append(f"No ritmo líquido atual de déficit, o saldo atual cobriria cerca de {runway_days} dias.")
+        insights.append(tr("At the current net deficit, your balance would last about {days} days.", days=runway_days))
 
     # Dicas focam APENAS em gastos variáveis e exigem amostra mínima confiável
     var_sorted = sorted(variable_cat_totals.items(), key=lambda x: x[1], reverse=True)
     if top_categories and has_enough_data:
         top1 = top_categories[0]
-        insights.append(f"Maior categoria de gasto: '{top1['name']}' ({top1['share']:.1f}% das despesas).")
+        insights.append(tr("Largest spending category: '{name}' ({share}% of expenses).", name=top1["name"], share=number(top1["share"])))
 
     if var_sorted:
         v1_name, v1_tot = var_sorted[0]
@@ -390,9 +389,13 @@ def analyze_behavior(
         if save_15 >= 10:
             optimization_tips.append(
                 {
-                    "title": f"Reduzir 15% em {v1_name} (variável)",
+                    "title": tr("Cut {name} by 15% (variable)", name=v1_name),
                     "impact_monthly": save_15,
-                    "detail": f"Maior gasto variável ({v1_share:.1f}%). Corte de 15% libera ~R$ {save_15:.2f}/mês sem mexer em fixos.",
+                    "detail": tr(
+                        "Largest variable expense ({share}%). A 15% cut frees ~{amount}/month without touching fixed costs.",
+                        share=number(v1_share),
+                        amount=money(save_15),
+                    ),
                 }
             )
 
@@ -403,9 +406,13 @@ def analyze_behavior(
         if save_10 >= 10:
             optimization_tips.append(
                 {
-                    "title": f"Teto de gastos em {v2_name} (variável)",
+                    "title": tr("Spending cap for {name} (variable)", name=v2_name),
                     "impact_monthly": save_10,
-                    "detail": f"2ª maior categoria variável ({v2_share:.1f}%). Limitar em -10% poupa ~R$ {save_10:.2f}/mês.",
+                    "detail": tr(
+                        "Second largest variable category ({share}%). Limiting it by 10% saves ~{amount}/month.",
+                        share=number(v2_share),
+                        amount=money(save_10),
+                    ),
                 }
             )
 
@@ -413,9 +420,15 @@ def analyze_behavior(
         micro_save = round((micro_total / num_months) * 0.25, 2)
         optimization_tips.append(
             {
-                "title": "Controlar microgastos (≤ R$ 30)",
+                "title": tr("Keep small purchases in check (≤ {limit})", limit=money(30, 0)),
                 "impact_monthly": micro_save,
-                "detail": f"{micro_count} compras pequenas somam R$ {micro_total:.2f} ({micro_share:.1f}%). Reduzir 25% gera ~R$ {micro_save:.2f}/mês.",
+                "detail": tr(
+                    "{count} small purchases add up to {total} ({share}%). Cutting them by 25% saves ~{amount}/month.",
+                    count=micro_count,
+                    total=money(micro_total),
+                    share=number(micro_share),
+                    amount=money(micro_save),
+                ),
             }
         )
 
@@ -424,19 +437,27 @@ def analyze_behavior(
         if wk_save >= 10:
             optimization_tips.append(
                 {
-                    "title": "Planejar gastos de fim de semana",
+                    "title": tr("Plan weekend spending"),
                     "impact_monthly": wk_save,
-                    "detail": f"{weekend_share:.1f}% das despesas ocorrem sábado/domingo. Orçar lazer antes do fim de semana pode poupar ~R$ {wk_save:.2f}/mês.",
+                    "detail": tr(
+                        "{share}% of expenses happen on Saturday/Sunday. Budgeting leisure before the weekend could save ~{amount}/month.",
+                        share=number(weekend_share),
+                        amount=money(wk_save),
+                    ),
                 }
             )
 
     peak_wd = max(weekday_pattern, key=lambda x: x["total"])
     if peak_wd["total"] > 0 and has_enough_data:
-        insights.append(f"Pico semanal de gastos em {peak_wd['day']} (média R$ {peak_wd['avg']:.2f}/reg.).")
+        insights.append(tr("Weekly spending peak on {day} (average {amount} per entry).", day=peak_wd["day"], amount=money(peak_wd["avg"])))
 
     if recurring_detected:
         insights.append(
-            f"{len(recurring_detected)} gastos recorrentes detectados (~R$ {recurring_monthly_sum:.2f}/mês comprometidos)."
+            tr(
+                "{count} recurring expenses detected (~{amount}/month committed).",
+                count=len(recurring_detected),
+                amount=money(recurring_monthly_sum),
+            )
         )
 
     # Detecção robusta de anomalias usando mediana (evita distorção por outliers/dados ruins)
@@ -463,8 +484,13 @@ def analyze_behavior(
                     "ratio": round(ratio, 1),
                     "date": item["date"],
                     "suggestion": (
-                        f"{ratio:.1f}x acima do valor típico de {item['category']} (mediana R$ {median_v:.2f}). "
-                        "Se for um gasto pontual ou erro de digitação, ele não distorcerá o restante das análises."
+                        tr(
+                            "{ratio}x above the typical amount for {category} (median {median}). "
+                            "If it is a one-off expense or a typo, it will not distort the rest of the analysis.",
+                            ratio=number(ratio),
+                            category=item["category"],
+                            median=money(median_v),
+                        )
                     ),
                 }
             )
@@ -610,7 +636,7 @@ def forecast_cashflow(
     points: list[dict[str, Any]] = [
         {
             "day": 0,
-            "label": start_dt.strftime("%d/%m"),
+            "label": start_dt.strftime(day_month_format()),
             "conservative": round(bal_cons, 2),
             "base": round(bal_base, 2),
             "optimistic": round(bal_opt, 2),
@@ -636,7 +662,7 @@ def forecast_cashflow(
             points.append(
                 {
                     "day": d_idx,
-                    "label": cur_date.strftime("%d/%m"),
+                    "label": cur_date.strftime(day_month_format()),
                     "conservative": round(bal_cons, 2),
                     "base": round(bal_base, 2),
                     "optimistic": round(bal_opt, 2),
@@ -748,7 +774,7 @@ def build_calendar_month(ledger: OinkoinLedger, year: int, month: int) -> dict[s
             wid = int(r.get("wallet_id") or 0)
             day_items[d].append(
                 {
-                    "title": str(r.get("title") or r.get("category_name") or kind.title()),
+                    "title": str(r.get("title") or r.get("category_name") or _kind_label(kind)),
                     "kind": kind,
                     "amount": round(abs(val), 2),
                     "wallet": str(wmap.get(wid, {}).get("name") or ""),
@@ -776,7 +802,7 @@ def build_calendar_month(ledger: OinkoinLedger, year: int, month: int) -> dict[s
                         "kind": kind,
                         "amount": round(abs(s.value), 2),
                         "wallet": str(wmap.get(s.wallet_id, {}).get("name") or ""),
-                        "time": "Agendado",
+                        "time": tr("Scheduled"),
                         "scheduled": True,
                         "fixed": True,
                     }
@@ -812,14 +838,10 @@ def build_calendar_month(ledger: OinkoinLedger, year: int, month: int) -> dict[s
     while len(cells) % 7 != 0:
         cells.append({"day": 0, "income": 0.0, "expense": 0.0, "expense_intensity": 0.0, "sched_count": 0, "items": []})
 
-    month_names = [
-        "", "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
-        "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
-    ]
     return {
         "year": year,
         "month": month,
-        "label": f"{month_names[month]} {year}",
+        "label": month_year(year, month),
         "max_day_expense": round(max_day_expense, 2),
         "total_income": round(total_month_income, 2),
         "total_expense": round(total_month_expense, 2),
@@ -845,7 +867,7 @@ def compute_budgets_status(ledger: OinkoinLedger, now_ms: int | None = None) -> 
             continue
         val = float(r.get("value") or 0.0)
         if r.get("category_type") == 0 or val < 0:
-            cat = str(r.get("category_name") or "Sem categoria").lower()
+            cat = str(r.get("category_name") or tr("Uncategorized")).lower()
             spent_by_cat[cat] += abs(val)
 
     cat_colors = {

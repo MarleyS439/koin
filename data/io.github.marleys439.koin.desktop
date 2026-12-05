@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Koin
+GenericName=Personal Finance Manager
+GenericName[pt_BR]=Gerenciador de finanças pessoais
+Comment=Track spending, budgets and forecasts on KDE Plasma
+Comment[pt_BR]=Controle gastos, orçamentos e previsões no KDE Plasma
+Exec=koin
+TryExec=koin
+Icon=io.github.marleys439.koin
+Terminal=false
+StartupNotify=true
+StartupWMClass=koin
+Categories=Office;Finance;Qt;KDE;
+Keywords=finance;money;budget;expenses;wallet;forecast;oinkoin;
+Keywords[pt_BR]=finanças;dinheiro;orçamento;despesas;carteira;previsão;oinkoin;

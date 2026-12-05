@@ -6,7 +6,7 @@ import org.kde.kirigami as Kirigami
 
 Kirigami.ApplicationWindow {
     id: root
-    title: "Koin — Finanças KDE"
+    title: qsTr("Koin — Personal Finance")
     width: 1220
     height: 800
     minimumWidth: 740
@@ -15,7 +15,7 @@ Kirigami.ApplicationWindow {
     component MoneyField: Controls.TextField {
         id: mField
         property bool _updating: false
-        placeholderText: "0,00"
+        placeholderText: "0" + Qt.locale().decimalPoint + "00"
         horizontalAlignment: TextInput.AlignRight
         inputMethodHints: Qt.ImhDigitsOnly
 
@@ -23,9 +23,10 @@ Kirigami.ApplicationWindow {
             var c = Math.max(0, Math.round(Number(cents || 0)));
             var intPart = Math.floor(c / 100);
             var decPart = c % 100;
-            var intStr = String(intPart).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+            var loc = Qt.locale();
+            var intStr = String(intPart).replace(/\B(?=(\d{3})+(?!\d))/g, loc.groupSeparator);
             var decStr = decPart < 10 ? ("0" + decPart) : String(decPart);
-            return intStr + "," + decStr;
+            return intStr + loc.decimalPoint + decStr;
         }
 
         function setAmount(val) {
@@ -68,14 +69,14 @@ Kirigami.ApplicationWindow {
         signal datePicked(string newDate)
 
         icon.name: "view-calendar"
-        text: dateStr.length > 0 ? dateStr : "DD/MM/AAAA"
+        text: dateStr.length > 0 ? dateStr : backend.datePlaceholder
 
         function pad2(n) { return n < 10 ? ("0" + n) : String(n); }
         function parseCurrent() {
-            var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec((dateStr || "").trim());
-            if (m) {
-                viewMonth = Math.max(1, Math.min(12, parseInt(m[2], 10)));
-                viewYear = parseInt(m[3], 10);
+            var p = backend.parseDateParts((dateStr || "").trim());
+            if (p && p.length === 3) {
+                viewMonth = Math.max(1, Math.min(12, p[1]));
+                viewYear = p[0];
             } else {
                 var now = new Date();
                 viewYear = now.getFullYear();
@@ -93,8 +94,7 @@ Kirigami.ApplicationWindow {
             return arr;
         }
         function monthLabel() {
-            var names = ["", "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
-            return names[viewMonth] + " " + viewYear;
+            return backend.monthYearLabel(viewYear, viewMonth);
         }
         function stepMonth(delta) {
             var m = viewMonth + delta;
@@ -133,7 +133,7 @@ Kirigami.ApplicationWindow {
                     columnSpacing: 2
                     rowSpacing: 2
                     Repeater {
-                        model: ["S", "T", "Q", "Q", "S", "S", "D"]
+                        model: { var loc = Qt.locale(); var names = []; for (var i = 1; i <= 7; i++) names.push(loc.dayName(i % 7, Locale.NarrowFormat)); return names; }
                         delegate: Controls.Label { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; opacity: 0.65; font.pointSize: Kirigami.Theme.smallFont.pointSize; text: modelData }
                     }
                     Repeater {
@@ -144,7 +144,7 @@ Kirigami.ApplicationWindow {
                             visible: modelData > 0
                             enabled: modelData > 0
                             text: modelData > 0 ? String(modelData) : ""
-                            property string cellStr: modelData > 0 ? (dpBtn.pad2(modelData) + "/" + dpBtn.pad2(dpBtn.viewMonth) + "/" + dpBtn.viewYear) : ""
+                            property string cellStr: modelData > 0 ? backend.formatDateParts(dpBtn.viewYear, dpBtn.viewMonth, modelData) : ""
                             highlighted: cellStr === dpBtn.dateStr
                             flat: !highlighted
                             onClicked: {
@@ -158,7 +158,7 @@ Kirigami.ApplicationWindow {
                 RowLayout {
                     Layout.fillWidth: true
                     Controls.Button {
-                        text: "Hoje"
+                        text: qsTr("Today")
                         flat: true
                         onClicked: {
                             var today = backend.currentDateStr();
@@ -168,7 +168,7 @@ Kirigami.ApplicationWindow {
                         }
                     }
                     Item { Layout.fillWidth: true }
-                    Controls.Button { text: "Fechar"; flat: true; onClicked: dpPopup.close() }
+                    Controls.Button { text: qsTr("Close"); flat: true; onClicked: dpPopup.close() }
                 }
             }
         }
@@ -217,7 +217,7 @@ Kirigami.ApplicationWindow {
             onValueModified: dtRow.edited()
         }
         Controls.Button {
-            text: "Agora"
+            text: qsTr("Now")
             flat: true
             onClicked: {
                 dtRow.setDateTime(backend.currentDateTimeStr());
@@ -360,7 +360,7 @@ Kirigami.ApplicationWindow {
             wNameField.text = w.name || "";
             wInitField.setAmount(w.initial_amount || 0);
             wColorField.text = w.color || "#3daee9";
-            wCurrField.text = w.currency || "BRL";
+            wCurrField.text = w.currency || root.defaultCurrencyCode();
             wHiddenCheck.checked = !!w.is_hidden;
             wArchivedCheck.checked = !!w.is_archived;
             wExcludeReportsCheck.checked = !!w.exclude_from_reports;
@@ -369,7 +369,7 @@ Kirigami.ApplicationWindow {
             wNameField.text = "";
             wInitField.setAmount(0);
             wColorField.text = "#3daee9";
-            wCurrField.text = "BRL";
+            wCurrField.text = root.defaultCurrencyCode();
             wHiddenCheck.checked = false;
             wArchivedCheck.checked = false;
             wExcludeReportsCheck.checked = false;
@@ -377,14 +377,21 @@ Kirigami.ApplicationWindow {
         walletDialog.open();
     }
 
-    function formatBRL(val) {
-        if (backend.privacyMode) return "R$ •••••";
+    function formatMoney(val) {
+        if (backend.privacyMode) return backend.currencySymbol + " •••••";
         var n = Number(val || 0);
-        var sign = n < 0 ? "-" : "";
-        var abs = Math.abs(n).toFixed(2).replace(".", ",");
-        var parts = abs.split(",");
-        parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-        return sign + "R$ " + parts.join(",");
+        var s = Math.abs(n).toLocaleCurrencyString(Qt.locale(), backend.currencySymbol);
+        return (n < 0 && Math.abs(n) >= 0.005 ? "-" : "") + s;
+    }
+
+    // Compact money label for chart axes and calendar cells: symbol + rounded integer
+    function formatMoneyShort(val) {
+        var n = Math.round(Number(val || 0));
+        return (n < 0 ? "-" : "") + backend.currencySymbol + " " + Math.abs(n).toLocaleString(Qt.locale(), 'f', 0);
+    }
+
+    function defaultCurrencyCode() {
+        return backend.currencyCode || Qt.locale().currencySymbol(Locale.CurrencyIsoCode) || "USD";
     }
 
     property int editingVaultId: -1
@@ -466,7 +473,7 @@ Kirigami.ApplicationWindow {
     function openVaultMoveDialog(v, kind) {
         root.movingVaultId = v.id;
         root.movingVaultKind = kind;
-        root.movingVaultName = v.name || "Cofre";
+        root.movingVaultName = v.name || qsTr("Vault");
         vaultMoveAmountField.setAmount("");
         vaultMoveNoteField.text = "";
         vaultMoveDateTime.setDateTime(backend.currentDateTimeStr());
@@ -530,40 +537,40 @@ Kirigami.ApplicationWindow {
     function openFileDialog(mode) {
         sharedFileDialog.mode = mode;
         if (mode === "import") {
-            sharedFileDialog.title = "Importar Backup Koin / Oinkoin";
+            sharedFileDialog.title = qsTr("Import Backup (Koin or Oinkoin Format)");
             sharedFileDialog.fileMode = FileDialog.OpenFile;
             sharedFileDialog.defaultSuffix = "json";
-            sharedFileDialog.nameFilters = ["Backups Koin / Oinkoin (*.json *.kbackup.enc)", "Todos (*)"];
+            sharedFileDialog.nameFilters = [qsTr("Koin or Oinkoin backups") + " (*.json *.kbackup.enc)", qsTr("All files") + " (*)"];
         } else if (mode === "exportBackup") {
-            sharedFileDialog.title = "Exportar Backup (.kbackup.json, .kbackup.enc ou _obackup.json)";
+            sharedFileDialog.title = qsTr("Export Backup (.kbackup.json, .kbackup.enc or _obackup.json)");
             sharedFileDialog.fileMode = FileDialog.SaveFile;
             sharedFileDialog.defaultSuffix = "json";
-            sharedFileDialog.nameFilters = ["Backup Criptografado Koin (*.kbackup.enc)", "Backup Koin (*.kbackup.json)", "Backup Oinkoin (*_obackup.json)"];
+            sharedFileDialog.nameFilters = [qsTr("Encrypted Koin backup") + " (*.kbackup.enc)", qsTr("Koin backup") + " (*.kbackup.json)", qsTr("Oinkoin backup") + " (*_obackup.json)"];
         } else if (mode === "resetSave") {
-            sharedFileDialog.title = "Salvar Arquivo de Recuperação (.kreset)";
+            sharedFileDialog.title = qsTr("Save Recovery File (.kreset)");
             sharedFileDialog.fileMode = FileDialog.SaveFile;
             sharedFileDialog.defaultSuffix = "kreset";
-            sharedFileDialog.nameFilters = ["Arquivo de Reset Koin (*.kreset)"];
+            sharedFileDialog.nameFilters = [qsTr("Koin reset file") + " (*.kreset)"];
         } else if (mode === "resetLoad") {
-            sharedFileDialog.title = "Selecionar Arquivo de Recuperação (.kreset)";
+            sharedFileDialog.title = qsTr("Select Recovery File (.kreset)");
             sharedFileDialog.fileMode = FileDialog.OpenFile;
             sharedFileDialog.defaultSuffix = "kreset";
-            sharedFileDialog.nameFilters = ["Arquivo de Reset Koin (*.kreset)", "Todos (*)"];
+            sharedFileDialog.nameFilters = [qsTr("Koin reset file") + " (*.kreset)", qsTr("All files") + " (*)"];
         } else if (mode === "csv") {
-            sharedFileDialog.title = "Exportar Relatório CSV";
+            sharedFileDialog.title = qsTr("Export CSV Report");
             sharedFileDialog.fileMode = FileDialog.SaveFile;
             sharedFileDialog.defaultSuffix = "csv";
             sharedFileDialog.nameFilters = ["CSV (*.csv)"];
         } else if (mode === "xlsx") {
-            sharedFileDialog.title = "Exportar Planilha Excel (.xlsx)";
+            sharedFileDialog.title = qsTr("Export Excel Spreadsheet (.xlsx)");
             sharedFileDialog.fileMode = FileDialog.SaveFile;
             sharedFileDialog.defaultSuffix = "xlsx";
-            sharedFileDialog.nameFilters = ["Planilha Excel (*.xlsx)"];
+            sharedFileDialog.nameFilters = [qsTr("Excel spreadsheet") + " (*.xlsx)"];
         } else {
-            sharedFileDialog.title = "Gerar Relatório PDF Analítico";
+            sharedFileDialog.title = qsTr("Generate Detailed PDF Report");
             sharedFileDialog.fileMode = FileDialog.SaveFile;
             sharedFileDialog.defaultSuffix = "pdf";
-            sharedFileDialog.nameFilters = ["Documento PDF (*.pdf)"];
+            sharedFileDialog.nameFilters = [qsTr("PDF document") + " (*.pdf)"];
         }
         sharedFileDialog.open();
     }
@@ -604,7 +611,7 @@ Kirigami.ApplicationWindow {
     }
     FolderDialog {
         id: backupFolderDialog
-        title: "Escolher Pasta para Backups Automáticos"
+        title: qsTr("Choose Folder for Automatic Backups")
         onAccepted: {
             root.pendingBackupDir = selectedFolder.toString().replace("file://", "");
             root.settingsDirty = true;
@@ -615,22 +622,22 @@ Kirigami.ApplicationWindow {
     Controls.Menu {
         id: exportMenu
         Controls.MenuItem {
-            text: backend.selectedWalletId >= 0 ? ("Exportar Extrato CSV (" + (backend.selectedWalletDetail.name || "Conta") + ")") : "Exportar Relatório Geral CSV (.csv)"
+            text: backend.selectedWalletId >= 0 ? qsTr("Export CSV Statement (%1)").arg(backend.selectedWalletDetail.name || qsTr("Account")) : qsTr("Export General CSV Report (.csv)")
             icon.name: "text-csv"
             onTriggered: root.openFileDialog("csv")
         }
         Controls.MenuItem {
-            text: backend.selectedWalletId >= 0 ? ("Exportar Extrato Planilha (.xlsx — " + (backend.selectedWalletDetail.name || "Conta") + ")") : "Exportar Planilha Geral (.xlsx)"
+            text: backend.selectedWalletId >= 0 ? qsTr("Export Statement Spreadsheet (.xlsx — %1)").arg(backend.selectedWalletDetail.name || qsTr("Account")) : qsTr("Export General Spreadsheet (.xlsx)")
             icon.name: "x-office-spreadsheet"
             onTriggered: root.openFileDialog("xlsx")
         }
         Controls.MenuItem {
-            text: backend.selectedWalletId >= 0 ? ("Gerar Extrato Analítico PDF com lançamentos (" + (backend.selectedWalletDetail.name || "Conta") + ")") : "Gerar Relatório PDF com lançamentos (.pdf)"
+            text: backend.selectedWalletId >= 0 ? qsTr("Generate Detailed PDF Statement with Transactions (%1)").arg(backend.selectedWalletDetail.name || qsTr("Account")) : qsTr("Generate PDF Report with Transactions (.pdf)")
             icon.name: "application-pdf"
             onTriggered: root.openFileDialog("pdf")
         }
         Controls.MenuItem {
-            text: backend.selectedWalletId >= 0 ? ("Gerar Resumo PDF sem lançamentos (" + (backend.selectedWalletDetail.name || "Conta") + ")") : "Gerar Resumo PDF sem lançamentos (.pdf)"
+            text: backend.selectedWalletId >= 0 ? qsTr("Generate PDF Summary without Transactions (%1)").arg(backend.selectedWalletDetail.name || qsTr("Account")) : qsTr("Generate PDF Summary without Transactions (.pdf)")
             icon.name: "application-pdf"
             onTriggered: root.openFileDialog("pdf_summary")
         }
@@ -639,7 +646,7 @@ Kirigami.ApplicationWindow {
     // ---------------- Diálogo: Novo / Editar Lançamento ----------------
     Kirigami.Dialog {
         id: txDialog
-        title: root.editingRecordId >= 0 ? "Editar Lançamento" : "Novo Lançamento"
+        title: root.editingRecordId >= 0 ? qsTr("Edit Transaction") : qsTr("New Transaction")
         preferredWidth: Math.min(root.width * 0.9, Kirigami.Units.gridUnit * 32)
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
@@ -651,9 +658,9 @@ Kirigami.ApplicationWindow {
                 Layout.fillWidth: true
                 currentIndex: root.txKindToCreate === "expense" ? 0 : (root.txKindToCreate === "income" ? 1 : 2)
                 onCurrentIndexChanged: root.txKindToCreate = currentIndex === 0 ? "expense" : (currentIndex === 1 ? "income" : "transfer")
-                Controls.TabButton { text: "Despesa" }
-                Controls.TabButton { text: "Receita" }
-                Controls.TabButton { text: "Transferência" }
+                Controls.TabButton { text: qsTr("Expense") }
+                Controls.TabButton { text: qsTr("Income") }
+                Controls.TabButton { text: qsTr("Transfer") }
             }
 
             Kirigami.FormLayout {
@@ -661,9 +668,9 @@ Kirigami.ApplicationWindow {
 
                 TitleAutocompleteField {
                     id: txTitleField
-                    Kirigami.FormData.label: "Título:"
+                    Kirigami.FormData.label: qsTr("Title:")
                     txKind: root.txKindToCreate
-                    placeholderText: root.txKindToCreate === "transfer" ? "Ex: Pix entre contas" : "Ex: Mercado / Faculdade"
+                    placeholderText: root.txKindToCreate === "transfer" ? qsTr("e.g. Transfer between accounts") : qsTr("e.g. Groceries / Tuition")
                     onSuggestionPicked: function(pickedTitle, pickedCategory) {
                         if (pickedCategory && root.txKindToCreate !== "transfer") {
                             var cats = root.txKindToCreate === "income" ? backend.incomeCategories : backend.expenseCategories;
@@ -675,31 +682,31 @@ Kirigami.ApplicationWindow {
                 }
                 MoneyField {
                     id: txAmountField
-                    Kirigami.FormData.label: "Valor (R$):"
+                    Kirigami.FormData.label: qsTr("Amount (%1):").arg(backend.currencySymbol)
                 }
                 Controls.ComboBox {
                     id: txWalletCombo
-                    Kirigami.FormData.label: root.txKindToCreate === "transfer" ? "Origem:" : "Carteira:"
+                    Kirigami.FormData.label: root.txKindToCreate === "transfer" ? qsTr("From:") : qsTr("Wallet:")
                     model: backend.wallets
                     textRole: "name"
                 }
                 Controls.ComboBox {
                     id: txDestWalletCombo
                     visible: root.txKindToCreate === "transfer"
-                    Kirigami.FormData.label: "Destino:"
+                    Kirigami.FormData.label: qsTr("To:")
                     model: backend.wallets
                     textRole: "name"
                 }
                 Controls.ComboBox {
                     id: txCategoryCombo
                     visible: root.txKindToCreate !== "transfer"
-                    Kirigami.FormData.label: "Categoria:"
+                    Kirigami.FormData.label: qsTr("Category:")
                     model: root.txKindToCreate === "income" ? backend.incomeCategories : backend.expenseCategories
                     textRole: "name"
                 }
                 DateTimePickerRow {
                     id: txDateTimePicker
-                    Kirigami.FormData.label: "Data e Hora:"
+                    Kirigami.FormData.label: qsTr("Date & Time:")
                     Layout.fillWidth: true
                     onEdited: txDateErrorLabel.text = ""
                 }
@@ -711,18 +718,18 @@ Kirigami.ApplicationWindow {
                 }
                 Controls.TextField {
                     id: txDescField
-                    Kirigami.FormData.label: "Descrição:"
-                    placeholderText: "Observações ou detalhes"
+                    Kirigami.FormData.label: qsTr("Description:")
+                    placeholderText: qsTr("Notes or details")
                 }
                 Controls.TextField {
                     id: txTagsField
-                    Kirigami.FormData.label: "Etiquetas:"
-                    placeholderText: "Digite e pressione Enter (ou clique nos chips abaixo)"
+                    Kirigami.FormData.label: qsTr("Tags:")
+                    placeholderText: qsTr("Type and press Enter (or click the chips below)")
                     onAccepted: root.commitTagsInput()
                 }
                 Controls.Label {
                     visible: txTagsField.activeFocus || txTagsField.text.length > 0
-                    text: "Dica: pressione Enter para confirmar/criar as #etiquetas digitadas."
+                    text: qsTr("Tip: press Enter to confirm/create the #tags you typed.")
                     font.pointSize: Kirigami.Theme.smallFont.pointSize
                     opacity: 0.72
                 }
@@ -734,7 +741,7 @@ Kirigami.ApplicationWindow {
                 Controls.TextField {
                     id: newInlineTagField
                     Layout.fillWidth: true
-                    placeholderText: "Criar nova #etiqueta e pressionar Enter..."
+                    placeholderText: qsTr("Create a new #tag and press Enter...")
                     onAccepted: {
                         var t = newInlineTagField.text.trim().replace(/^#/, "");
                         if (t.length > 0) {
@@ -745,7 +752,7 @@ Kirigami.ApplicationWindow {
                     }
                 }
                 Controls.Button {
-                    text: "Criar #"
+                    text: qsTr("Create #")
                     icon.name: "list-add"
                     onClicked: {
                         var t = newInlineTagField.text.trim().replace(/^#/, "");
@@ -808,14 +815,14 @@ Kirigami.ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.topMargin: Kirigami.Units.smallSpacing
                 Item { Layout.fillWidth: true }
-                Controls.Button { text: "Cancelar"; onClicked: txDialog.close() }
+                Controls.Button { text: qsTr("Cancel"); onClicked: txDialog.close() }
                 Controls.Button {
-                    text: root.editingRecordId >= 0 ? "Atualizar" : "Salvar"
+                    text: root.editingRecordId >= 0 ? qsTr("Update") : qsTr("Save")
                     highlighted: true
                     onClicked: {
                         var amt = txAmountField.amountValue();
                         if (isNaN(amt) || amt <= 0) {
-                            root.showPassiveNotification("Informe um valor válido.", "short");
+                            root.showPassiveNotification(qsTr("Enter a valid amount."), "short");
                             return;
                         }
                         var combinedDt = txDateTimePicker.dateTimeStr();
@@ -844,27 +851,27 @@ Kirigami.ApplicationWindow {
     // ---------------- Diálogo: Colar CSV ----------------
     Kirigami.Dialog {
         id: csvDialog
-        title: "Importar Lançamentos via CSV"
+        title: qsTr("Import Transactions from CSV")
         preferredWidth: Math.min(root.width * 0.92, Kirigami.Units.gridUnit * 34)
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
 
-        property string previewInfo: "Cole linhas CSV (ex: Data;Título;Valor;Tipo;Categoria)"
+        property string previewInfo: qsTr("Paste CSV lines (e.g. Date;Title;Amount;Type;Category)")
 
         ColumnLayout {
             spacing: Kirigami.Units.smallSpacing
             Controls.Label {
                 Layout.fillWidth: true
-                text: "Aceita vírgula, ponto-e-vírgula ou tabulação. Negativos = Despesa, positivos = Receita, ou coluna Tipo (entrada/saida/transferencia)."
+                text: qsTr("Accepts comma, semicolon or tab separators. Negative = expense, positive = income, or a Type column (income/expense/transfer).")
                 wrapMode: Text.WordWrap
                 font.pointSize: Kirigami.Theme.smallFont.pointSize
                 opacity: 0.8
             }
             RowLayout {
                 Layout.fillWidth: true
-                Controls.Label { text: "Carteira:" }
+                Controls.Label { text: qsTr("Wallet:") }
                 Controls.ComboBox { id: csvWalletCombo; Layout.fillWidth: true; model: backend.wallets; textRole: "name" }
-                Controls.Label { text: "Destino transf.:" }
+                Controls.Label { text: qsTr("Transfer to:") }
                 Controls.ComboBox { id: csvDestCombo; Layout.fillWidth: true; model: backend.wallets; textRole: "name" }
             }
             Controls.ScrollView {
@@ -872,7 +879,7 @@ Kirigami.ApplicationWindow {
                 Layout.preferredHeight: 170
                 Controls.TextArea {
                     id: csvTextArea
-                    placeholderText: "20/11/2026;Supermercado;-150,40;saida;Alimentação\n20/11/2026;Salário;3500,00;entrada;Salário"
+                    placeholderText: qsTr("%1;Groceries;-150.40;expense;Food\n%1;Salary;3500.00;income;Salary").arg(backend.formatDateParts(2026, 11, 20))
                     onTextChanged: csvDialog.previewInfo = backend.previewCsvPaste(text)
                 }
             }
@@ -880,9 +887,9 @@ Kirigami.ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
-                Controls.Button { text: "Cancelar"; onClicked: csvDialog.close() }
+                Controls.Button { text: qsTr("Cancel"); onClicked: csvDialog.close() }
                 Controls.Button {
-                    text: "Importar CSV"
+                    text: qsTr("Import CSV")
                     highlighted: true
                     onClicked: {
                         var wList = backend.wallets;
@@ -900,7 +907,7 @@ Kirigami.ApplicationWindow {
     // ---------------- Diálogo: Novo Agendamento ----------------
     Kirigami.Dialog {
         id: schedDialog
-        title: "Novo Agendamento / Recorrência"
+        title: qsTr("New Scheduled / Recurring Transaction")
         preferredWidth: Math.min(root.width * 0.9, Kirigami.Units.gridUnit * 28)
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
@@ -913,17 +920,17 @@ Kirigami.ApplicationWindow {
                 Layout.fillWidth: true
                 currentIndex: schedDialog.schedKind === "expense" ? 0 : (schedDialog.schedKind === "income" ? 1 : 2)
                 onCurrentIndexChanged: schedDialog.schedKind = currentIndex === 0 ? "expense" : (currentIndex === 1 ? "income" : "transfer")
-                Controls.TabButton { text: "Despesa" }
-                Controls.TabButton { text: "Receita" }
-                Controls.TabButton { text: "Transferência" }
+                Controls.TabButton { text: qsTr("Expense") }
+                Controls.TabButton { text: qsTr("Income") }
+                Controls.TabButton { text: qsTr("Transfer") }
             }
             Kirigami.FormLayout {
                 Layout.fillWidth: true
                 TitleAutocompleteField {
                     id: schedTitleField
-                    Kirigami.FormData.label: "Descrição:"
+                    Kirigami.FormData.label: qsTr("Description:")
                     txKind: schedDialog.schedKind
-                    placeholderText: "Ex: Faculdade, Aluguel"
+                    placeholderText: qsTr("e.g. Tuition, Rent")
                     onSuggestionPicked: function(pickedTitle, pickedCategory) {
                         if (pickedCategory && schedDialog.schedKind !== "transfer") {
                             var cats = schedDialog.schedKind === "income" ? backend.incomeCategories : backend.expenseCategories;
@@ -933,24 +940,24 @@ Kirigami.ApplicationWindow {
                         }
                     }
                 }
-                MoneyField { id: schedAmountField; Kirigami.FormData.label: "Valor (R$):" }
-                Controls.ComboBox { id: schedWalletCombo; Kirigami.FormData.label: "Carteira:"; model: backend.wallets; textRole: "name" }
-                Controls.ComboBox { id: schedDestCombo; visible: schedDialog.schedKind === "transfer"; Kirigami.FormData.label: "Destino:"; model: backend.wallets; textRole: "name" }
-                Controls.ComboBox { id: schedCatCombo; visible: schedDialog.schedKind !== "transfer"; Kirigami.FormData.label: "Categoria:"; model: schedDialog.schedKind === "income" ? backend.incomeCategories : backend.expenseCategories; textRole: "name" }
-                DatePickerButton { id: schedDateField; Kirigami.FormData.label: "Próxima Data:"; dateStr: backend.currentDateStr() }
+                MoneyField { id: schedAmountField; Kirigami.FormData.label: qsTr("Amount (%1):").arg(backend.currencySymbol) }
+                Controls.ComboBox { id: schedWalletCombo; Kirigami.FormData.label: qsTr("Wallet:"); model: backend.wallets; textRole: "name" }
+                Controls.ComboBox { id: schedDestCombo; visible: schedDialog.schedKind === "transfer"; Kirigami.FormData.label: qsTr("To:"); model: backend.wallets; textRole: "name" }
+                Controls.ComboBox { id: schedCatCombo; visible: schedDialog.schedKind !== "transfer"; Kirigami.FormData.label: qsTr("Category:"); model: schedDialog.schedKind === "income" ? backend.incomeCategories : backend.expenseCategories; textRole: "name" }
+                DatePickerButton { id: schedDateField; Kirigami.FormData.label: qsTr("Next Date:"); dateStr: backend.currentDateStr() }
                 Controls.ComboBox {
                     id: schedFreqCombo
-                    Kirigami.FormData.label: "Frequência:"
-                    model: [{ label: "Mensal", value: "monthly" }, { label: "Único", value: "once" }, { label: "Semanal", value: "weekly" }, { label: "Quinzenal", value: "biweekly" }, { label: "Anual", value: "yearly" }]
+                    Kirigami.FormData.label: qsTr("Frequency:")
+                    model: [{ label: qsTr("Monthly"), value: "monthly" }, { label: qsTr("Once"), value: "once" }, { label: qsTr("Weekly"), value: "weekly" }, { label: qsTr("Biweekly"), value: "biweekly" }, { label: qsTr("Yearly"), value: "yearly" }]
                     textRole: "label"
                 }
             }
             RowLayout {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
-                Controls.Button { text: "Cancelar"; onClicked: schedDialog.close() }
+                Controls.Button { text: qsTr("Cancel"); onClicked: schedDialog.close() }
                 Controls.Button {
-                    text: "Agendar"
+                    text: qsTr("Schedule")
                     highlighted: true
                     onClicked: {
                         var amt = schedAmountField.amountValue();
@@ -973,7 +980,7 @@ Kirigami.ApplicationWindow {
     // ---------------- Diálogo: Criar / Editar Carteira ----------------
     Kirigami.Dialog {
         id: walletDialog
-        title: root.editingWalletId >= 0 ? "Editar Carteira" : "Nova Carteira"
+        title: root.editingWalletId >= 0 ? qsTr("Edit Wallet") : qsTr("New Wallet")
         preferredWidth: Math.min(root.width * 0.9, Kirigami.Units.gridUnit * 28)
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
@@ -982,16 +989,16 @@ Kirigami.ApplicationWindow {
             spacing: Kirigami.Units.smallSpacing
             Kirigami.FormLayout {
                 Layout.fillWidth: true
-                Controls.TextField { id: wNameField; Kirigami.FormData.label: "Nome:"; placeholderText: "Ex: Nubank, Carteira, Investimentos" }
-                MoneyField { id: wInitField; Kirigami.FormData.label: "Saldo Inicial (R$):" }
-                Controls.TextField { id: wCurrField; Kirigami.FormData.label: "Moeda:"; placeholderText: "BRL" }
+                Controls.TextField { id: wNameField; Kirigami.FormData.label: qsTr("Name:"); placeholderText: qsTr("e.g. Checking account, Cash, Savings") }
+                MoneyField { id: wInitField; Kirigami.FormData.label: qsTr("Initial Balance (%1):").arg(backend.currencySymbol) }
+                Controls.TextField { id: wCurrField; Kirigami.FormData.label: qsTr("Currency:"); placeholderText: root.defaultCurrencyCode() }
                 RowLayout {
-                    Kirigami.FormData.label: "Cor:"
+                    Kirigami.FormData.label: qsTr("Color:")
                     Rectangle { width: 22; height: 22; radius: 4; color: wColorField.text || "#3daee9"; border.color: "#888" }
                     Controls.TextField { id: wColorField; Layout.fillWidth: true; placeholderText: "#3daee9" }
                 }
                 RowLayout {
-                    Kirigami.FormData.label: "Sugestões:"
+                    Kirigami.FormData.label: qsTr("Suggestions:")
                     spacing: 6
                     Repeater {
                         model: ["#3daee9", "#27ae60", "#da4453", "#f67400", "#9b59b6", "#1abc9c"]
@@ -1002,16 +1009,16 @@ Kirigami.ApplicationWindow {
                         }
                     }
                 }
-                Controls.CheckBox { id: wHiddenCheck; Kirigami.FormData.label: "Visibilidade:"; text: "Ocultar do saldo consolidado" }
-                Controls.CheckBox { id: wExcludeReportsCheck; Kirigami.FormData.label: "Relatórios:"; text: "Benefício / Transporte (excluir de relatórios, saldo e poupança)" }
-                Controls.CheckBox { id: wArchivedCheck; visible: root.editingWalletId >= 0; Kirigami.FormData.label: "Arquivo:"; text: "Arquivar carteira (oculta das listas)" }
+                Controls.CheckBox { id: wHiddenCheck; Kirigami.FormData.label: qsTr("Visibility:"); text: qsTr("Hide from consolidated balance") }
+                Controls.CheckBox { id: wExcludeReportsCheck; Kirigami.FormData.label: qsTr("Reports:"); text: qsTr("Benefit / transit card (exclude from reports, balance and savings)") }
+                Controls.CheckBox { id: wArchivedCheck; visible: root.editingWalletId >= 0; Kirigami.FormData.label: qsTr("Archive:"); text: qsTr("Archive wallet (hidden from lists)") }
             }
             RowLayout {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
-                Controls.Button { text: "Cancelar"; onClicked: walletDialog.close() }
+                Controls.Button { text: qsTr("Cancel"); onClicked: walletDialog.close() }
                 Controls.Button {
-                    text: root.editingWalletId >= 0 ? "Atualizar" : "Criar"
+                    text: root.editingWalletId >= 0 ? qsTr("Update") : qsTr("Create")
                     highlighted: true
                     onClicked: {
                         var initVal = wInitField.amountValue();
@@ -1031,59 +1038,59 @@ Kirigami.ApplicationWindow {
     globalDrawer: Kirigami.GlobalDrawer {
         id: drawer
         title: "Koin"
-        titleIcon: "koin"
+        titleIcon: appIconSource
         isMenu: false
         collapsible: true
         modal: root.width < 920
 
         actions: [
-            Kirigami.Action { text: "Resumo"; icon.name: "view-financial-account"; checked: root.currentTab === 0; onTriggered: { backend.closeWalletDetail(); root.currentTab = 0; } },
-            Kirigami.Action { text: "Carteiras"; icon.name: "wallet-open"; checked: root.currentTab === 8; onTriggered: root.currentTab = 8 },
-            Kirigami.Action { text: "Cofres"; icon.name: "security-high"; checked: root.currentTab === 10; onTriggered: root.currentTab = 10 },
-            Kirigami.Action { text: "Lançamentos"; icon.name: "view-list-details"; checked: root.currentTab === 1; onTriggered: root.currentTab = 1 },
-            Kirigami.Action { text: "Calendário"; icon.name: "view-calendar-month"; checked: root.currentTab === 6; onTriggered: root.currentTab = 6 },
+            Kirigami.Action { text: qsTr("Summary"); icon.name: "view-financial-account"; checked: root.currentTab === 0; onTriggered: { backend.closeWalletDetail(); root.currentTab = 0; } },
+            Kirigami.Action { text: qsTr("Wallets"); icon.name: "wallet-open"; checked: root.currentTab === 8; onTriggered: root.currentTab = 8 },
+            Kirigami.Action { text: qsTr("Vaults"); icon.name: "security-high"; checked: root.currentTab === 10; onTriggered: root.currentTab = 10 },
+            Kirigami.Action { text: qsTr("Transactions"); icon.name: "view-list-details"; checked: root.currentTab === 1; onTriggered: root.currentTab = 1 },
+            Kirigami.Action { text: qsTr("Calendar"); icon.name: "view-calendar-month"; checked: root.currentTab === 6; onTriggered: root.currentTab = 6 },
             Kirigami.Action { separator: true },
-            Kirigami.Action { text: "Agendamentos"; icon.name: "view-calendar-upcoming-events"; checked: root.currentTab === 2; onTriggered: root.currentTab = 2 },
-            Kirigami.Action { text: "Orçamentos"; icon.name: "view-financial-budget"; checked: root.currentTab === 9; onTriggered: root.currentTab = 9 },
-            Kirigami.Action { text: "Previsões"; icon.name: "office-chart-line"; checked: root.currentTab === 3; onTriggered: root.currentTab = 3 },
-            Kirigami.Action { text: "Investimentos"; icon.name: "office-chart-area"; checked: root.currentTab === 4; onTriggered: root.currentTab = 4 },
+            Kirigami.Action { text: qsTr("Scheduled"); icon.name: "view-calendar-upcoming-events"; checked: root.currentTab === 2; onTriggered: root.currentTab = 2 },
+            Kirigami.Action { text: qsTr("Budgets"); icon.name: "view-financial-budget"; checked: root.currentTab === 9; onTriggered: root.currentTab = 9 },
+            Kirigami.Action { text: qsTr("Forecasts"); icon.name: "office-chart-line"; checked: root.currentTab === 3; onTriggered: root.currentTab = 3 },
+            Kirigami.Action { text: qsTr("Investments"); icon.name: "office-chart-area"; checked: root.currentTab === 4; onTriggered: root.currentTab = 4 },
             Kirigami.Action { separator: true },
-            Kirigami.Action { text: "Comportamento & IA"; icon.name: "view-statistics"; checked: root.currentTab === 5; onTriggered: root.currentTab = 5 },
-            Kirigami.Action { text: "Configurações"; icon.name: "configure"; checked: root.currentTab === 7; onTriggered: root.currentTab = 7 }
+            Kirigami.Action { text: qsTr("Behavior & AI"); icon.name: "view-statistics"; checked: root.currentTab === 5; onTriggered: root.currentTab = 5 },
+            Kirigami.Action { text: qsTr("Settings"); icon.name: "configure"; checked: root.currentTab === 7; onTriggered: root.currentTab = 7 }
         ]
     }
 
     // ---------------- Página Principal ----------------
     pageStack.initialPage: Kirigami.Page {
         title: [
-            backend.selectedWalletId >= 0 ? ("Conta: " + (backend.selectedWalletDetail.name || "")) : "Resumo Financeiro",
-            "Lançamentos",
-            "Agendamentos & Recorrências",
-            "Previsão de Fluxo de Caixa",
-            "Previsão de Investimentos",
-            "Comportamento & Inteligência",
-            "Calendário Financeiro",
-            "Configurações & Sistema",
-            "Carteiras & Contas",
-            "Orçamentos Mensais",
-            "Cofres (Reservas Isoladas)"
+            backend.selectedWalletId >= 0 ? qsTr("Account: %1").arg(backend.selectedWalletDetail.name || "") : qsTr("Financial Summary"),
+            qsTr("Transactions"),
+            qsTr("Scheduled & Recurring"),
+            qsTr("Cash Flow Forecast"),
+            qsTr("Investment Forecast"),
+            qsTr("Behavior & Insights"),
+            qsTr("Financial Calendar"),
+            qsTr("Settings & System"),
+            qsTr("Wallets & Accounts"),
+            qsTr("Monthly Budgets"),
+            qsTr("Vaults (Separate Reserves)")
         ][root.currentTab]
 
         actions: [
-            Kirigami.Action { text: "Novo Lançamento"; icon.name: "list-add"; onTriggered: root.openNewTxDialog("expense", backend.selectedWalletId) },
+            Kirigami.Action { text: qsTr("New Transaction"); icon.name: "list-add"; onTriggered: root.openNewTxDialog("expense", backend.selectedWalletId) },
             Kirigami.Action {
-                text: backend.privacyMode ? "Mostrar Saldos" : "Ocultar Saldos"
+                text: backend.privacyMode ? qsTr("Show Balances") : qsTr("Hide Balances")
                 icon.name: backend.privacyMode ? "view-visible" : "view-hidden"
                 onTriggered: backend.togglePrivacyMode()
             },
             Kirigami.Action {
-                text: "Bloquear"
+                text: qsTr("Lock")
                 icon.name: "object-locked"
                 visible: backend.lockEnabled
                 onTriggered: backend.lockNow()
             },
             Kirigami.Action {
-                text: "Exportar ▾"
+                text: qsTr("Export ▾")
                 icon.name: "document-export"
                 visible: root.currentTab === 0 || root.currentTab === 1 || root.currentTab === 5
                 onTriggered: exportMenu.popup()
@@ -1100,19 +1107,19 @@ Kirigami.ApplicationWindow {
                 spacing: Kirigami.Units.smallSpacing
                 visible: root.currentTab === 0 || root.currentTab === 5
 
-                Controls.Label { text: "Período:"; font.bold: true }
+                Controls.Label { text: qsTr("Period:"); font.bold: true }
                 Controls.ComboBox {
                     id: periodCombo
                     Layout.preferredWidth: 185
                     model: [
-                        { label: "Mês Atual", days: -2 },
-                        { label: "Últimos 7 dias", days: 7 },
-                        { label: "Últimos 14 dias", days: 14 },
-                        { label: "Últimos 30 dias", days: 30 },
-                        { label: "Últimos 60 dias", days: 60 },
-                        { label: "Últimos 90 dias", days: 90 },
-                        { label: "Todo o histórico", days: -1 },
-                        { label: "Personalizado...", days: 0 }
+                        { label: qsTr("Current Month"), days: -2 },
+                        { label: qsTr("Last %1 days").arg(7), days: 7 },
+                        { label: qsTr("Last %1 days").arg(14), days: 14 },
+                        { label: qsTr("Last %1 days").arg(30), days: 30 },
+                        { label: qsTr("Last %1 days").arg(60), days: 60 },
+                        { label: qsTr("Last %1 days").arg(90), days: 90 },
+                        { label: qsTr("All Time"), days: -1 },
+                        { label: qsTr("Custom..."), days: 0 }
                     ]
                     textRole: "label"
                     currentIndex: {
@@ -1131,9 +1138,9 @@ Kirigami.ApplicationWindow {
                     }
                 }
                 DatePickerButton { id: pStartField; visible: root.customRangeOpen; dateStr: backend.customStart || backend.currentDateStr() }
-                Controls.Label { text: "até"; visible: root.customRangeOpen }
+                Controls.Label { text: qsTr("to"); visible: root.customRangeOpen }
                 DatePickerButton { id: pEndField; visible: root.customRangeOpen; dateStr: backend.customEnd || backend.currentDateStr() }
-                Controls.Button { text: "Aplicar"; visible: root.customRangeOpen; highlighted: true; onClicked: backend.setPeriod(0, pStartField.dateStr, pEndField.dateStr) }
+                Controls.Button { text: qsTr("Apply"); visible: root.customRangeOpen; highlighted: true; onClicked: backend.setPeriod(0, pStartField.dateStr, pEndField.dateStr) }
                 Item { Layout.fillWidth: true }
                 Controls.Label {
                     text: backend.behavior.period_label || ""
@@ -1180,19 +1187,19 @@ Kirigami.ApplicationWindow {
                                 Layout.fillWidth: true
                                 spacing: Kirigami.Units.mediumSpacing
                                 Controls.Button {
-                                    text: "← Voltar ao Resumo"
+                                    text: qsTr("← Back to Summary")
                                     icon.name: "go-previous"
                                     onClicked: backend.closeWalletDetail()
                                 }
                                 Rectangle { width: 12; height: 24; radius: 4; color: backend.selectedWalletDetail.color || "#3daee9" }
                                 Kirigami.Heading { level: 2; text: backend.selectedWalletDetail.name || ""; elide: Text.ElideRight; Layout.fillWidth: true }
                                 Controls.Button {
-                                    text: "Exportar Extrato ▾"
+                                    text: qsTr("Export Statement ▾")
                                     icon.name: "document-export"
                                     onClicked: exportMenu.popup()
                                 }
                                 Controls.Button {
-                                    text: "Lançar nesta conta"
+                                    text: qsTr("Add to This Account")
                                     icon.name: "list-add"
                                     highlighted: true
                                     onClicked: root.openNewTxDialog("expense", backend.selectedWalletId)
@@ -1209,42 +1216,42 @@ Kirigami.ApplicationWindow {
                                     Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.fillHeight: true
                                     contentItem: ColumnLayout {
                                         spacing: 4
-                                        Controls.Label { text: "Saldo da Conta"; opacity: 0.7; elide: Text.ElideRight; Layout.fillWidth: true }
-                                        Kirigami.Heading { level: 2; text: root.formatBRL(backend.selectedWalletDetail.balance); elide: Text.ElideRight; Layout.fillWidth: true }
+                                        Controls.Label { text: qsTr("Account Balance"); opacity: 0.7; elide: Text.ElideRight; Layout.fillWidth: true }
+                                        Kirigami.Heading { level: 2; text: root.formatMoney(backend.selectedWalletDetail.balance); elide: Text.ElideRight; Layout.fillWidth: true }
                                     }
                                 }
                                 Kirigami.AbstractCard {
                                     Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.fillHeight: true
                                     contentItem: ColumnLayout {
                                         spacing: 4
-                                        Controls.Label { text: "Receitas (" + ((backend.selectedWalletDetail.behavior || {}).period_label || "-") + ")"; opacity: 0.7; elide: Text.ElideRight; Layout.fillWidth: true }
-                                        Kirigami.Heading { level: 2; text: root.formatBRL((backend.selectedWalletDetail.behavior || {}).total_income); color: Kirigami.Theme.positiveTextColor; elide: Text.ElideRight; Layout.fillWidth: true }
+                                        Controls.Label { text: qsTr("Income (%1)").arg((backend.selectedWalletDetail.behavior || {}).period_label || "-"); opacity: 0.7; elide: Text.ElideRight; Layout.fillWidth: true }
+                                        Kirigami.Heading { level: 2; text: root.formatMoney((backend.selectedWalletDetail.behavior || {}).total_income); color: Kirigami.Theme.positiveTextColor; elide: Text.ElideRight; Layout.fillWidth: true }
                                     }
                                 }
                                 Kirigami.AbstractCard {
                                     Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.fillHeight: true
                                     contentItem: ColumnLayout {
                                         spacing: 4
-                                        Controls.Label { text: "Despesas (" + ((backend.selectedWalletDetail.behavior || {}).period_label || "-") + ")"; opacity: 0.7; elide: Text.ElideRight; Layout.fillWidth: true }
-                                        Kirigami.Heading { level: 2; text: root.formatBRL((backend.selectedWalletDetail.behavior || {}).total_expense); color: Kirigami.Theme.negativeTextColor; elide: Text.ElideRight; Layout.fillWidth: true }
+                                        Controls.Label { text: qsTr("Expenses (%1)").arg((backend.selectedWalletDetail.behavior || {}).period_label || "-"); opacity: 0.7; elide: Text.ElideRight; Layout.fillWidth: true }
+                                        Kirigami.Heading { level: 2; text: root.formatMoney((backend.selectedWalletDetail.behavior || {}).total_expense); color: Kirigami.Theme.negativeTextColor; elide: Text.ElideRight; Layout.fillWidth: true }
                                     }
                                 }
                                 Kirigami.AbstractCard {
                                     Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.fillHeight: true
                                     contentItem: ColumnLayout {
                                         spacing: 2
-                                        Controls.Label { text: "Fixos / Variáveis"; opacity: 0.7; elide: Text.ElideRight; Layout.fillWidth: true }
-                                        Controls.Label { text: "Fixos: " + root.formatBRL((backend.selectedWalletDetail.behavior || {}).fixed_expense_total); font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
-                                        Controls.Label { text: "Variáveis: " + root.formatBRL((backend.selectedWalletDetail.behavior || {}).variable_expense_total); font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
+                                        Controls.Label { text: qsTr("Fixed / Variable"); opacity: 0.7; elide: Text.ElideRight; Layout.fillWidth: true }
+                                        Controls.Label { text: qsTr("Fixed: %1").arg(root.formatMoney((backend.selectedWalletDetail.behavior || {}).fixed_expense_total)); font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
+                                        Controls.Label { text: qsTr("Variable: %1").arg(root.formatMoney((backend.selectedWalletDetail.behavior || {}).variable_expense_total)); font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
                                     }
                                 }
                             }
 
-                            Kirigami.Heading { level: 3; text: "Movimentações da Conta" }
+                            Kirigami.Heading { level: 3; text: qsTr("Account Activity") }
                             Kirigami.PlaceholderMessage {
                                 Layout.fillWidth: true
                                 visible: (backend.selectedWalletDetail.records || []).length === 0
-                                text: "Nenhuma movimentação nesta conta"
+                                text: qsTr("No activity in this account")
                             }
                             Repeater {
                                 model: backend.selectedWalletDetail.records || []
@@ -1255,11 +1262,11 @@ Kirigami.ApplicationWindow {
                                         ColumnLayout {
                                             Layout.fillWidth: true
                                             spacing: 2
-                                            Controls.Label { text: modelData.title + (modelData.is_fixed ? " [Fixo]" : ""); font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
+                                            Controls.Label { text: modelData.is_fixed ? qsTr("%1 [Fixed]").arg(modelData.title) : modelData.title; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
                                             Controls.Label { text: modelData.category + " • " + modelData.date_str + (modelData.tags ? " • #" + modelData.tags : ""); font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.72; elide: Text.ElideRight; Layout.fillWidth: true }
                                         }
                                         Controls.Label {
-                                            text: (modelData.kind === "income" ? "+ " : (modelData.kind === "expense" ? "- " : "")) + root.formatBRL(modelData.amount)
+                                            text: (modelData.kind === "income" ? "+ " : (modelData.kind === "expense" ? "- " : "")) + root.formatMoney(modelData.amount)
                                             font.bold: true
                                             horizontalAlignment: Text.AlignRight
                                             Layout.minimumWidth: 110
@@ -1282,15 +1289,15 @@ Kirigami.ApplicationWindow {
                                 columnSpacing: Kirigami.Units.mediumSpacing
                                 rowSpacing: Kirigami.Units.mediumSpacing
 
-                                Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: "Saldo Consolidado"; opacity: 0.7 } Kirigami.Heading { level: 2; text: root.formatBRL(backend.totalBalance); color: backend.totalBalance >= 0 ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor } } }
-                                Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: "Receitas (" + (backend.behavior.period_label || "-") + ")"; opacity: 0.7; elide: Text.ElideRight; Layout.fillWidth: true } Kirigami.Heading { level: 2; text: root.formatBRL(backend.behavior.total_income); color: Kirigami.Theme.positiveTextColor } } }
-                                Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: "Despesas (" + (backend.behavior.period_label || "-") + ")"; opacity: 0.7; elide: Text.ElideRight; Layout.fillWidth: true } Kirigami.Heading { level: 2; text: root.formatBRL(backend.behavior.total_expense); color: Kirigami.Theme.negativeTextColor } } }
+                                Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: qsTr("Consolidated Balance"); opacity: 0.7 } Kirigami.Heading { level: 2; text: root.formatMoney(backend.totalBalance); color: backend.totalBalance >= 0 ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor } } }
+                                Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: qsTr("Income (%1)").arg(backend.behavior.period_label || "-"); opacity: 0.7; elide: Text.ElideRight; Layout.fillWidth: true } Kirigami.Heading { level: 2; text: root.formatMoney(backend.behavior.total_income); color: Kirigami.Theme.positiveTextColor } } }
+                                Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: qsTr("Expenses (%1)").arg(backend.behavior.period_label || "-"); opacity: 0.7; elide: Text.ElideRight; Layout.fillWidth: true } Kirigami.Heading { level: 2; text: root.formatMoney(backend.behavior.total_expense); color: Kirigami.Theme.negativeTextColor } } }
                                 Kirigami.AbstractCard {
                                     Layout.fillWidth: true
                                     contentItem: ColumnLayout {
                                         RowLayout {
                                             Layout.fillWidth: true
-                                            Controls.Label { text: "Taxa de Poupança"; opacity: 0.7; Layout.fillWidth: true }
+                                            Controls.Label { text: qsTr("Savings Rate"); opacity: 0.7; Layout.fillWidth: true }
                                             Controls.ToolButton {
                                                 icon.name: "help-about"
                                                 flat: true
@@ -1298,18 +1305,18 @@ Kirigami.ApplicationWindow {
                                                 implicitHeight: 22
                                                 Controls.ToolTip.visible: hovered
                                                 Controls.ToolTip.delay: 150
-                                                Controls.ToolTip.text: "Indicador: (Receitas − Despesas) ÷ Receitas no período selecionado.\nFica em -100% quando as despesas são 2× ou mais que as receitas do período (limite mínimo para evitar distorções)."
+                                                Controls.ToolTip.text: qsTr("Indicator: (Income − Expenses) ÷ Income in the selected period.\nCapped at -100% when expenses are 2× or more of the period's income (lower limit to avoid distortion).")
                                             }
                                         }
-                                        Kirigami.Heading { level: 2; text: (backend.behavior.overall_savings_rate || 0).toFixed(1) + "%"; color: (backend.behavior.overall_savings_rate || 0) >= 15 ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.neutralTextColor }
+                                        Kirigami.Heading { level: 2; text: Number(backend.behavior.overall_savings_rate || 0).toLocaleString(Qt.locale(), "f", 1) + "%"; color: (backend.behavior.overall_savings_rate || 0) >= 15 ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.neutralTextColor }
                                     }
                                 }
                             }
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                Kirigami.Heading { level: 3; text: "Carteiras"; Layout.fillWidth: true }
-                                Controls.Label { text: "Clique em uma conta para ver o resumo individual"; font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.7 }
+                                Kirigami.Heading { level: 3; text: qsTr("Wallets"); Layout.fillWidth: true }
+                                Controls.Label { text: qsTr("Click an account to see its individual summary"); font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.7 }
                             }
 
                             GridLayout {
@@ -1333,8 +1340,8 @@ Kirigami.ApplicationWindow {
                                                 ColumnLayout {
                                                     Layout.fillWidth: true
                                                     spacing: 2
-                                                    Controls.Label { text: modelData.name + (modelData.is_hidden ? " (oculta)" : ""); font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
-                                                    Controls.Label { text: root.formatBRL(modelData.balance); color: modelData.balance >= 0 ? Kirigami.Theme.textColor : Kirigami.Theme.negativeTextColor }
+                                                    Controls.Label { text: modelData.is_hidden ? qsTr("%1 (hidden)").arg(modelData.name) : modelData.name; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
+                                                    Controls.Label { text: root.formatMoney(modelData.balance); color: modelData.balance >= 0 ? Kirigami.Theme.textColor : Kirigami.Theme.negativeTextColor }
                                                 }
                                                 Kirigami.Icon { source: "go-next"; implicitWidth: 16; implicitHeight: 16; opacity: 0.5 }
                                             }
@@ -1345,7 +1352,7 @@ Kirigami.ApplicationWindow {
 
                             Kirigami.Heading {
                                 level: 3
-                                text: "Contas Benefício / Transporte (fora dos relatórios)"
+                                text: qsTr("Benefit / Transit Accounts (excluded from reports)")
                                 visible: (backend.wallets || []).some(function(w) { return !!w.exclude_from_reports; })
                             }
                             GridLayout {
@@ -1371,8 +1378,8 @@ Kirigami.ApplicationWindow {
                                                 ColumnLayout {
                                                     Layout.fillWidth: true
                                                     spacing: 2
-                                                    Controls.Label { text: modelData.name + " (Benefício/Transp.)"; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
-                                                    Controls.Label { text: root.formatBRL(modelData.balance); color: modelData.balance >= 0 ? Kirigami.Theme.textColor : Kirigami.Theme.negativeTextColor }
+                                                    Controls.Label { text: qsTr("%1 (Benefit/Transit)").arg(modelData.name); font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
+                                                    Controls.Label { text: root.formatMoney(modelData.balance); color: modelData.balance >= 0 ? Kirigami.Theme.textColor : Kirigami.Theme.negativeTextColor }
                                                 }
                                                 Kirigami.Icon { source: "go-next"; implicitWidth: 16; implicitHeight: 16; opacity: 0.5 }
                                             }
@@ -1381,7 +1388,7 @@ Kirigami.ApplicationWindow {
                                 }
                             }
 
-                            Kirigami.Heading { level: 3; text: "Fluxo Mensal (Verde: Receitas | Vermelho: Despesas)" }
+                            Kirigami.Heading { level: 3; text: qsTr("Monthly Flow (Green: Income | Red: Expenses)") }
                             Kirigami.AbstractCard {
                                 Layout.fillWidth: true
                                 implicitHeight: 230
@@ -1408,7 +1415,7 @@ Kirigami.ApplicationWindow {
                                         for (var g = 0; g <= 4; g++) {
                                             var y = padT + (chartH * g / 4);
                                             ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(width - padR, y); ctx.stroke();
-                                            ctx.fillText("R$" + Math.round(maxV * (1 - g / 4)), padL - 6, y + 3);
+                                            ctx.fillText(root.formatMoneyShort(maxV * (1 - g / 4)), padL - 6, y + 3);
                                         }
                                         var groupW = chartW / data.length;
                                         var barW = Math.max(4, Math.min(20, groupW * 0.34));
@@ -1441,7 +1448,7 @@ Kirigami.ApplicationWindow {
                         spacing: Kirigami.Units.smallSpacing
                         Controls.ComboBox {
                             id: filterKindCombo
-                            model: [{ label: "Todos", value: "all" }, { label: "Despesas", value: "expense" }, { label: "Receitas", value: "income" }, { label: "Transferências", value: "transfer" }]
+                            model: [{ label: qsTr("All"), value: "all" }, { label: qsTr("Expenses"), value: "expense" }, { label: qsTr("Income", "filter: income entries (plural)"), value: "income" }, { label: qsTr("Transfers"), value: "transfer" }]
                             textRole: "label"
                             onCurrentIndexChanged: {
                                 var vals = ["all", "expense", "income", "transfer"];
@@ -1452,7 +1459,7 @@ Kirigami.ApplicationWindow {
                         Controls.ComboBox {
                             id: filterWalletCombo
                             model: {
-                                var arr = [{ id: -1, name: "Todas as carteiras" }];
+                                var arr = [{ id: -1, name: qsTr("All wallets") }];
                                 var ws = backend.wallets;
                                 for (var i = 0; i < ws.length; i++) arr.push(ws[i]);
                                 return arr;
@@ -1467,7 +1474,7 @@ Kirigami.ApplicationWindow {
                         Kirigami.SearchField {
                             id: searchField
                             Layout.fillWidth: true
-                            placeholderText: "Buscar por título, descrição, categoria, etiqueta ou carteira..."
+                            placeholderText: qsTr("Search by title, description, category, tag or wallet...")
                             onTextChanged: {
                                 var vals = ["all", "expense", "income", "transfer"];
                                 var wid = filterWalletCombo.currentIndex <= 0 ? -1 : backend.wallets[filterWalletCombo.currentIndex - 1].id;
@@ -1475,7 +1482,7 @@ Kirigami.ApplicationWindow {
                             }
                         }
                         Controls.Button {
-                            text: "Colar CSV"
+                            text: qsTr("Paste CSV")
                             icon.name: "edit-paste"
                             onClicked: csvDialog.open()
                         }
@@ -1497,7 +1504,7 @@ Kirigami.ApplicationWindow {
                             footer: Controls.Button {
                                 visible: backend.hasMoreRecords
                                 width: Math.max(100, txListView.width - 16)
-                                text: "Carregar mais lançamentos (+100)"
+                                text: qsTr("Load More Transactions (+100)")
                                 icon.name: "view-more-horizontal-symbolic"
                                 onClicked: backend.loadMoreRecords()
                             }
@@ -1526,19 +1533,19 @@ Kirigami.ApplicationWindow {
                                     }
                                     Controls.Label {
                                         visible: modelData.kind !== "transfer" && modelData.classification !== "unset"
-                                        text: modelData.classification === "fixed" ? "Fixo" : "Variável"
+                                        text: modelData.classification === "fixed" ? qsTr("Fixed") : qsTr("Variable")
                                         font.pointSize: Kirigami.Theme.smallFont.pointSize
                                         opacity: 0.65
                                     }
                                     Controls.Label {
-                                        text: (modelData.kind === "income" ? "+ " : (modelData.kind === "expense" ? "- " : "")) + root.formatBRL(modelData.amount)
+                                        text: (modelData.kind === "income" ? "+ " : (modelData.kind === "expense" ? "- " : "")) + root.formatMoney(modelData.amount)
                                         font.bold: true
                                         horizontalAlignment: Text.AlignRight
                                         Layout.minimumWidth: 96
                                         color: modelData.kind === "income" ? Kirigami.Theme.positiveTextColor : (modelData.kind === "transfer" ? Kirigami.Theme.highlightColor : Kirigami.Theme.negativeTextColor)
                                     }
-                                    Controls.ToolButton { icon.name: "edit-entry"; Controls.ToolTip.visible: hovered; Controls.ToolTip.text: "Editar"; onClicked: root.openEditTxDialog(modelData) }
-                                    Controls.ToolButton { icon.name: "edit-delete"; Controls.ToolTip.visible: hovered; Controls.ToolTip.text: "Excluir"; onClicked: backend.deleteTransaction(modelData.id) }
+                                    Controls.ToolButton { icon.name: "edit-entry"; Controls.ToolTip.visible: hovered; Controls.ToolTip.text: qsTr("Edit"); onClicked: root.openEditTxDialog(modelData) }
+                                    Controls.ToolButton { icon.name: "edit-delete"; Controls.ToolTip.visible: hovered; Controls.ToolTip.text: qsTr("Delete"); onClicked: backend.deleteTransaction(modelData.id) }
                                 }
                             }
                         }
@@ -1556,13 +1563,13 @@ Kirigami.ApplicationWindow {
                     spacing: Kirigami.Units.smallSpacing
                     RowLayout {
                         Layout.fillWidth: true
-                        Kirigami.Heading { level: 3; text: "Compromissos & Recorrências"; Layout.fillWidth: true }
-                        Controls.Button { text: "Novo Agendamento"; icon.name: "appointment-new"; highlighted: true; onClicked: schedDialog.open() }
+                        Kirigami.Heading { level: 3; text: qsTr("Bills & Recurring Transactions"); Layout.fillWidth: true }
+                        Controls.Button { text: qsTr("New Schedule"); icon.name: "appointment-new"; highlighted: true; onClicked: schedDialog.open() }
                     }
                     Kirigami.PlaceholderMessage {
                         Layout.fillWidth: true; Layout.fillHeight: true; visible: backend.schedules.length === 0
-                        text: "Nenhum agendamento cadastrado"
-                        explanation: "Agendamentos alimentam as previsões de caixa e disparam notificações de vencimento."
+                        text: qsTr("No scheduled transactions")
+                        explanation: qsTr("Scheduled transactions feed the cash flow forecasts and trigger due-date notifications.")
                     }
                     Controls.ScrollView {
                         Layout.fillWidth: true
@@ -1585,33 +1592,33 @@ Kirigami.ApplicationWindow {
                                     ColumnLayout {
                                         Layout.fillWidth: true; spacing: 2
                                         Controls.Label {
-                                            text: modelData.title + (!modelData.active ? " [Concluído]" : (modelData.overdue ? " [VENCIDO]" : ""))
+                                            text: !modelData.active ? qsTr("%1 [Done]").arg(modelData.title) : (modelData.overdue ? qsTr("%1 [OVERDUE]").arg(modelData.title) : modelData.title)
                                             font.bold: true
                                             font.strikeout: !modelData.active
                                             color: !modelData.active ? Kirigami.Theme.positiveTextColor : (modelData.overdue ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor)
                                             elide: Text.ElideRight; Layout.fillWidth: true
                                         }
                                         Controls.Label {
-                                            text: modelData.category + " • " + modelData.wallet + (modelData.transfer_wallet ? " → " + modelData.transfer_wallet : "") + " • Próx: " + modelData.next_date + " (" + modelData.frequency + ")"
+                                            text: modelData.category + " • " + modelData.wallet + (modelData.transfer_wallet ? " → " + modelData.transfer_wallet : "") + " • " + qsTr("Next: %1 (%2)").arg(modelData.next_date).arg(modelData.frequency)
                                             font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.75
                                             elide: Text.ElideRight; Layout.fillWidth: true
                                         }
                                     }
-                                    Controls.Label { text: root.formatBRL(modelData.amount); font.bold: true; color: modelData.kind === "income" ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor }
+                                    Controls.Label { text: root.formatMoney(modelData.amount); font.bold: true; color: modelData.kind === "income" ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor }
                                     Controls.Button {
-                                        text: modelData.active ? "Concluir" : "Reabrir"
+                                        text: modelData.active ? qsTr("Complete") : qsTr("Reopen")
                                         icon.name: modelData.active ? "checkbox" : "view-refresh"
                                         flat: true
                                         Controls.ToolTip.visible: hovered
-                                        Controls.ToolTip.text: modelData.active ? "Marcar como concluído sem gerar novo lançamento" : "Reabrir agendamento"
+                                        Controls.ToolTip.text: modelData.active ? qsTr("Mark as done without creating a new transaction") : qsTr("Reopen scheduled transaction")
                                         onClicked: backend.toggleScheduleCompleted(modelData.id)
                                     }
                                     Controls.Button {
-                                        text: "Efetivar"
+                                        text: qsTr("Record")
                                         icon.name: "dialog-ok-apply"
                                         enabled: modelData.active
                                         Controls.ToolTip.visible: hovered
-                                        Controls.ToolTip.text: "Lançar movimentação agora e avançar próxima data"
+                                        Controls.ToolTip.text: qsTr("Record the transaction now and move on to the next date")
                                         onClicked: backend.executeSchedule(modelData.id)
                                     }
                                     Controls.ToolButton { icon.name: "edit-delete"; onClicked: backend.deleteSchedule(modelData.id) }
@@ -1632,7 +1639,7 @@ Kirigami.ApplicationWindow {
                     spacing: Kirigami.Units.smallSpacing
                     RowLayout {
                         Layout.fillWidth: true
-                        Kirigami.Heading { level: 3; text: "Projeção de Fluxo de Caixa"; Layout.fillWidth: true }
+                        Kirigami.Heading { level: 3; text: qsTr("Cash Flow Projection"); Layout.fillWidth: true }
                         Controls.ToolButton {
                             icon.name: "help-about"
                             checked: forecastTip.visible
@@ -1640,16 +1647,16 @@ Kirigami.ApplicationWindow {
                             Controls.ToolTip.text: forecastTip.text
                             onClicked: forecastTip.visible = !forecastTip.visible
                         }
-                        Controls.Label { text: "Horizonte:"; font.bold: true }
+                        Controls.Label { text: qsTr("Horizon:"); font.bold: true }
                         Controls.ComboBox {
                             id: forecastCombo
                             Layout.preferredWidth: 150
                             model: [
-                                { label: "30 dias", days: 30 },
-                                { label: "60 dias", days: 60 },
-                                { label: "90 dias", days: 90 },
-                                { label: "180 dias", days: 180 },
-                                { label: "365 dias", days: 365 }
+                                { label: qsTr("%1 days").arg(30), days: 30 },
+                                { label: qsTr("%1 days").arg(60), days: 60 },
+                                { label: qsTr("%1 days").arg(90), days: 90 },
+                                { label: qsTr("%1 days").arg(180), days: 180 },
+                                { label: qsTr("%1 days").arg(365), days: 365 }
                             ]
                             textRole: "label"
                             currentIndex: {
@@ -1666,14 +1673,14 @@ Kirigami.ApplicationWindow {
                         visible: true
                         showCloseButton: true
                         type: Kirigami.MessageType.Information
-                        text: "O gráfico mostra 3 possíveis caminhos para seu saldo: Cauteloso (se gastar mais que o normal), Esperado (se mantiver seu ritmo atual + agendamentos) e Favorável (se economizar acima da média)."
+                        text: qsTr("The chart shows 3 possible paths for your balance: Cautious (if you spend more than usual), Expected (if you keep your current pace + scheduled transactions) and Favorable (if you save more than average).")
                     }
                     GridLayout {
                         Layout.fillWidth: true; columns: width > 780 ? 4 : 2; columnSpacing: Kirigami.Units.mediumSpacing
-                        Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: "Cenário Cauteloso"; opacity: 0.75; font.bold: true } Kirigami.Heading { level: 3; text: root.formatBRL(backend.forecast.projected_conservative); color: Kirigami.Theme.negativeTextColor } Controls.Label { text: "Se gastar mais que o normal"; font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.65 } } }
-                        Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: "Cenário Esperado"; opacity: 0.75; font.bold: true } Kirigami.Heading { level: 3; text: root.formatBRL(backend.forecast.projected_base); color: Kirigami.Theme.highlightColor } Controls.Label { text: "Mantendo o ritmo atual"; font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.65 } } }
-                        Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: "Cenário Favorável"; opacity: 0.75; font.bold: true } Kirigami.Heading { level: 3; text: root.formatBRL(backend.forecast.projected_optimistic); color: Kirigami.Theme.positiveTextColor } Controls.Label { text: "Economizando acima da média"; font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.65 } } }
-                        Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: "Impacto Agendado"; opacity: 0.75; font.bold: true } Kirigami.Heading { level: 3; text: root.formatBRL(backend.forecast.scheduled_impact) } Controls.Label { text: "Contas já programadas"; font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.65 } } }
+                        Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: qsTr("Cautious Scenario"); opacity: 0.75; font.bold: true } Kirigami.Heading { level: 3; text: root.formatMoney(backend.forecast.projected_conservative); color: Kirigami.Theme.negativeTextColor } Controls.Label { text: qsTr("If you spend more than usual"); font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.65 } } }
+                        Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: qsTr("Expected Scenario"); opacity: 0.75; font.bold: true } Kirigami.Heading { level: 3; text: root.formatMoney(backend.forecast.projected_base); color: Kirigami.Theme.highlightColor } Controls.Label { text: qsTr("Keeping the current pace"); font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.65 } } }
+                        Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: qsTr("Favorable Scenario"); opacity: 0.75; font.bold: true } Kirigami.Heading { level: 3; text: root.formatMoney(backend.forecast.projected_optimistic); color: Kirigami.Theme.positiveTextColor } Controls.Label { text: qsTr("Saving more than average"); font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.65 } } }
+                        Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: qsTr("Scheduled Impact"); opacity: 0.75; font.bold: true } Kirigami.Heading { level: 3; text: root.formatMoney(backend.forecast.scheduled_impact) } Controls.Label { text: qsTr("Bills already scheduled"); font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.65 } } }
                     }
                     Kirigami.AbstractCard {
                         Layout.fillWidth: true; Layout.fillHeight: true
@@ -1692,7 +1699,7 @@ Kirigami.ApplicationWindow {
                                 function yFor(v) { return padT + ch - ((v - minV) / (maxV - minV)) * ch; }
                                 function xFor(idx) { return padL + (idx / (data.length - 1)) * cw; }
                                 ctx.strokeStyle = Qt.rgba(0.5, 0.5, 0.5, 0.22); ctx.fillStyle = Kirigami.Theme.textColor; ctx.font = "9px sans-serif"; ctx.textAlign = "right";
-                                for (var g = 0; g <= 4; g++) { var yy = padT + (ch * g / 4); ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(width - padR, yy); ctx.stroke(); ctx.fillText("R$" + Math.round(maxV - (maxV - minV) * g / 4), padL - 6, yy + 3); }
+                                for (var g = 0; g <= 4; g++) { var yy = padT + (ch * g / 4); ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(width - padR, yy); ctx.stroke(); ctx.fillText(root.formatMoneyShort(maxV - (maxV - minV) * g / 4), padL - 6, yy + 3); }
                                 function drawSeries(key, colorStr, lineW) { ctx.strokeStyle = colorStr; ctx.lineWidth = lineW; ctx.beginPath(); for (var k = 0; k < data.length; k++) { var x = xFor(k), y = yFor(data[k][key]); if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); }
                                 drawSeries("conservative", Kirigami.Theme.negativeTextColor, 2); drawSeries("optimistic", Kirigami.Theme.positiveTextColor, 2); drawSeries("base", Kirigami.Theme.highlightColor, 3);
                                 ctx.fillStyle = Kirigami.Theme.textColor; ctx.textAlign = "center";
@@ -1716,13 +1723,13 @@ Kirigami.ApplicationWindow {
                         Layout.fillWidth: true
                         contentItem: GridLayout {
                             columns: width > 800 ? 6 : 2; columnSpacing: Kirigami.Units.smallSpacing; rowSpacing: Kirigami.Units.smallSpacing
-                            ColumnLayout { Controls.Label { text: "Aporte Inicial (R$)" } MoneyField { id: invInitField; Component.onCompleted: setAmount(5000); Layout.fillWidth: true } }
-                            ColumnLayout { Controls.Label { text: "Aporte Mensal (R$)" } MoneyField { id: invMonthlyField; Component.onCompleted: setAmount(Math.max(100, Math.round(backend.behavior.avg_monthly_surplus || 500))); Layout.fillWidth: true } }
-                            ColumnLayout { Controls.Label { text: "Taxa (% a.a.)" } Controls.TextField { id: invRateField; text: "12.0"; Layout.fillWidth: true } }
-                            ColumnLayout { Controls.Label { text: "Inflação (% a.a.)" } Controls.TextField { id: invInfField; text: "4.5"; Layout.fillWidth: true } }
-                            ColumnLayout { Controls.Label { text: "Anos" } Controls.SpinBox { id: invYearsSpin; from: 1; to: 50; value: 10 } }
+                            ColumnLayout { Controls.Label { text: qsTr("Initial Deposit (%1)").arg(backend.currencySymbol) } MoneyField { id: invInitField; Component.onCompleted: setAmount(5000); Layout.fillWidth: true } }
+                            ColumnLayout { Controls.Label { text: qsTr("Monthly Deposit (%1)").arg(backend.currencySymbol) } MoneyField { id: invMonthlyField; Component.onCompleted: setAmount(Math.max(100, Math.round(backend.behavior.avg_monthly_surplus || 500))); Layout.fillWidth: true } }
+                            ColumnLayout { Controls.Label { text: qsTr("Rate (% p.a.)") } Controls.TextField { id: invRateField; text: "12.0"; Layout.fillWidth: true } }
+                            ColumnLayout { Controls.Label { text: qsTr("Inflation (% p.a.)") } Controls.TextField { id: invInfField; text: "4.5"; Layout.fillWidth: true } }
+                            ColumnLayout { Controls.Label { text: qsTr("Years") } Controls.SpinBox { id: invYearsSpin; from: 1; to: 50; value: 10 } }
                             Controls.Button {
-                                text: "Simular"; highlighted: true; icon.name: "office-chart-area"; Layout.alignment: Qt.AlignBottom
+                                text: qsTr("Simulate"); highlighted: true; icon.name: "office-chart-area"; Layout.alignment: Qt.AlignBottom
                                 onClicked: backend.runInvestmentSim(invInitField.amountValue(), invMonthlyField.amountValue(), parseFloat(invRateField.text.replace(",", ".")) || 0, invYearsSpin.value, parseFloat(invInfField.text.replace(",", ".")) || 0)
                             }
                             Controls.ToolButton {
@@ -1741,14 +1748,14 @@ Kirigami.ApplicationWindow {
                         visible: true
                         showCloseButton: true
                         type: Kirigami.MessageType.Information
-                        text: "'Poder de Compra Real' já desconta a inflação anual informada. 'Renda Passiva Real/Mês' estima quanto você pode sacar por mês sem perder poder de compra."
+                        text: qsTr("'Real Purchasing Power' already discounts the annual inflation you entered. 'Real Passive Income/Month' estimates how much you can withdraw per month without losing purchasing power.")
                     }
                     GridLayout {
                         Layout.fillWidth: true; columns: width > 780 ? 4 : 2; columnSpacing: Kirigami.Units.mediumSpacing
-                        Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: "Patrimônio Bruto"; opacity: 0.7 } Kirigami.Heading { level: 3; text: root.formatBRL(backend.investment.final_gross); color: Kirigami.Theme.positiveTextColor } } }
-                        Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: "Poder de Compra Real"; opacity: 0.7 } Kirigami.Heading { level: 3; text: root.formatBRL(backend.investment.final_real); color: Kirigami.Theme.highlightColor } } }
-                        Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: "Juros Acumulados"; opacity: 0.7 } Kirigami.Heading { level: 3; text: root.formatBRL(backend.investment.total_interest) } } }
-                        Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: "Renda Passiva Real/Mês"; opacity: 0.7 } Kirigami.Heading { level: 3; text: root.formatBRL(backend.investment.passive_real_monthly); color: Kirigami.Theme.positiveTextColor } } }
+                        Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: qsTr("Gross Wealth"); opacity: 0.7 } Kirigami.Heading { level: 3; text: root.formatMoney(backend.investment.final_gross); color: Kirigami.Theme.positiveTextColor } } }
+                        Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: qsTr("Real Purchasing Power"); opacity: 0.7 } Kirigami.Heading { level: 3; text: root.formatMoney(backend.investment.final_real); color: Kirigami.Theme.highlightColor } } }
+                        Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: qsTr("Accumulated Interest"); opacity: 0.7 } Kirigami.Heading { level: 3; text: root.formatMoney(backend.investment.total_interest) } } }
+                        Kirigami.AbstractCard { Layout.fillWidth: true; contentItem: ColumnLayout { Controls.Label { text: qsTr("Real Passive Income/Month"); opacity: 0.7 } Kirigami.Heading { level: 3; text: root.formatMoney(backend.investment.passive_real_monthly); color: Kirigami.Theme.positiveTextColor } } }
                     }
                     Kirigami.AbstractCard {
                         Layout.fillWidth: true; Layout.fillHeight: true
@@ -1764,13 +1771,13 @@ Kirigami.ApplicationWindow {
                                 var maxV = Math.max(10, data[data.length - 1].gross);
                                 var barW = Math.max(6, (cw / data.length) * 0.65);
                                 ctx.strokeStyle = Qt.rgba(0.5, 0.5, 0.5, 0.22); ctx.fillStyle = Kirigami.Theme.textColor; ctx.font = "9px sans-serif"; ctx.textAlign = "right";
-                                for (var g = 0; g <= 4; g++) { var yy = padT + (ch * g / 4); ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(width - padR, yy); ctx.stroke(); ctx.fillText("R$" + Math.round(maxV * (1 - g / 4)), padL - 6, yy + 3); }
+                                for (var g = 0; g <= 4; g++) { var yy = padT + (ch * g / 4); ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(width - padR, yy); ctx.stroke(); ctx.fillText(root.formatMoneyShort(maxV * (1 - g / 4)), padL - 6, yy + 3); }
                                 for (var i = 0; i < data.length; i++) {
                                     var x = padL + (i / data.length) * cw;
                                     var hGross = (data[i].gross / maxV) * ch, hInv = (data[i].invested / maxV) * ch;
                                     ctx.fillStyle = Kirigami.Theme.positiveTextColor; ctx.fillRect(x, padT + ch - hGross, barW, hGross);
                                     ctx.fillStyle = Kirigami.Theme.highlightColor; ctx.fillRect(x, padT + ch - hInv, barW, hInv);
-                                    ctx.fillStyle = Kirigami.Theme.textColor; ctx.textAlign = "left"; ctx.fillText(data[i].year + "a", x + 2, height - 8);
+                                    ctx.fillStyle = Kirigami.Theme.textColor; ctx.textAlign = "left"; ctx.fillText(qsTr("%1y").arg(data[i].year), x + 2, height - 8);
                                 }
                             }
                         }
@@ -1799,11 +1806,11 @@ Kirigami.ApplicationWindow {
                                 spacing: Kirigami.Units.smallSpacing
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    Kirigami.Heading { level: 3; text: "Consultor Financeiro Local (Ollama)"; Layout.fillWidth: true }
+                                    Kirigami.Heading { level: 3; text: qsTr("Local Financial Advisor (Ollama)"); Layout.fillWidth: true }
                                     Controls.ComboBox { id: ollamaModelCombo; model: backend.ollamaModels; Layout.preferredWidth: 210 }
-                                    Controls.Button { text: "Modelos"; icon.name: "view-refresh"; onClicked: backend.refreshOllamaModels() }
+                                    Controls.Button { text: qsTr("Models"); icon.name: "view-refresh"; onClicked: backend.refreshOllamaModels() }
                                     Controls.Button {
-                                        text: backend.ollamaBusy ? "Analisando..." : "Analisar com Ollama"
+                                        text: backend.ollamaBusy ? qsTr("Analyzing...") : qsTr("Analyze with Ollama")
                                         icon.name: "system-run"; highlighted: true; enabled: !backend.ollamaBusy
                                         onClicked: { if (backend.ollamaModels.length === 0) backend.refreshOllamaModels(); backend.runOllamaAnalysis(ollamaModelCombo.currentText); }
                                     }
@@ -1821,7 +1828,7 @@ Kirigami.ApplicationWindow {
                                     visible: true
                                     showCloseButton: true
                                     type: Kirigami.MessageType.Information
-                                    text: "Use modelos de texto (ex: llama3.2:latest ou qwen2.5:3b-instruct) para respostas rápidas. Os dados enviados são sumarizados e respeitam seus gastos Fixos."
+                                    text: qsTr("Use text models (e.g. llama3.2:latest or qwen2.5:3b-instruct) for quick answers. The data sent is summarized and respects your Fixed expenses.")
                                 }
                                 Controls.Label { Layout.fillWidth: true; visible: backend.ollamaResult.length > 0; text: backend.ollamaResult; wrapMode: Text.WordWrap }
                             }
@@ -1829,15 +1836,15 @@ Kirigami.ApplicationWindow {
 
                         GridLayout {
                             Layout.fillWidth: true; columns: width > 780 ? 4 : 2; columnSpacing: Kirigami.Units.mediumSpacing
-                            Kirigami.AbstractCard { Layout.fillWidth: true; Layout.preferredWidth: 1; contentItem: ColumnLayout { Controls.Label { text: "Gastos Fixos"; opacity: 0.7 } Kirigami.Heading { level: 3; text: root.formatBRL(backend.behavior.fixed_expense_total) } Controls.Label { text: "Não redutíveis"; font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.6 } } }
-                            Kirigami.AbstractCard { Layout.fillWidth: true; Layout.preferredWidth: 1; contentItem: ColumnLayout { Controls.Label { text: "Gastos Variáveis"; opacity: 0.7 } Kirigami.Heading { level: 3; text: root.formatBRL(backend.behavior.variable_expense_total) } Controls.Label { text: "Foco de otimização"; font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.6 } } }
-                            Kirigami.AbstractCard { Layout.fillWidth: true; Layout.preferredWidth: 1; contentItem: ColumnLayout { Controls.Label { text: "Não Classificados"; opacity: 0.7 } Kirigami.Heading { level: 3; text: root.formatBRL(backend.behavior.unclassified_expense_total) } Controls.Label { text: "Classifique em Lançamentos"; font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.6 } } }
-                            Kirigami.AbstractCard { Layout.fillWidth: true; Layout.preferredWidth: 1; contentItem: ColumnLayout { Controls.Label { text: "Burn Rate Diário"; opacity: 0.7 } Kirigami.Heading { level: 3; text: root.formatBRL(backend.behavior.daily_burn) } Controls.Label { text: "Microgastos: " + (backend.behavior.micro_count || 0) + "x"; font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.6 } } }
+                            Kirigami.AbstractCard { Layout.fillWidth: true; Layout.preferredWidth: 1; contentItem: ColumnLayout { Controls.Label { text: qsTr("Fixed Expenses"); opacity: 0.7 } Kirigami.Heading { level: 3; text: root.formatMoney(backend.behavior.fixed_expense_total) } Controls.Label { text: qsTr("Not reducible"); font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.6 } } }
+                            Kirigami.AbstractCard { Layout.fillWidth: true; Layout.preferredWidth: 1; contentItem: ColumnLayout { Controls.Label { text: qsTr("Variable Expenses"); opacity: 0.7 } Kirigami.Heading { level: 3; text: root.formatMoney(backend.behavior.variable_expense_total) } Controls.Label { text: qsTr("Optimization focus"); font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.6 } } }
+                            Kirigami.AbstractCard { Layout.fillWidth: true; Layout.preferredWidth: 1; contentItem: ColumnLayout { Controls.Label { text: qsTr("Unclassified Expenses"); opacity: 0.7 } Kirigami.Heading { level: 3; text: root.formatMoney(backend.behavior.unclassified_expense_total) } Controls.Label { text: qsTr("Classify them in Transactions"); font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.6 } } }
+                            Kirigami.AbstractCard { Layout.fillWidth: true; Layout.preferredWidth: 1; contentItem: ColumnLayout { Controls.Label { text: qsTr("Daily Burn Rate"); opacity: 0.7 } Kirigami.Heading { level: 3; text: root.formatMoney(backend.behavior.daily_burn) } Controls.Label { text: qsTr("Micro-spending: %1x").arg(backend.behavior.micro_count || 0); font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.6 } } }
                         }
 
                         Kirigami.Heading {
                             level: 3
-                            text: "Anomalias Detectadas & Sugestões de Correção"
+                            text: qsTr("Detected Anomalies & Suggested Fixes")
                             visible: (backend.behavior.anomalies || []).length > 0
                         }
                         Repeater {
@@ -1852,20 +1859,20 @@ Kirigami.ApplicationWindow {
                                         Controls.Label { text: modelData.title + " (" + modelData.category + " • " + modelData.date + ")"; font.bold: true }
                                         Controls.Label { text: modelData.suggestion; wrapMode: Text.WordWrap; Layout.fillWidth: true; opacity: 0.85 }
                                     }
-                                    Controls.Label { text: root.formatBRL(modelData.amount); font.bold: true; color: Kirigami.Theme.negativeTextColor }
+                                    Controls.Label { text: root.formatMoney(modelData.amount); font.bold: true; color: Kirigami.Theme.negativeTextColor }
                                 }
                             }
                         }
 
-                        Kirigami.Heading { level: 3; text: "Dicas de Otimização (apenas gastos marcados como Variável)" }
+                        Kirigami.Heading { level: 3; text: qsTr("Optimization Tips (only expenses marked as Variable)") }
                         Kirigami.InlineMessage {
                             Layout.fillWidth: true
                             visible: (backend.behavior.optimization_tips || []).length === 0
                             type: Kirigami.MessageType.Information
-                            text: "Nenhum gasto foi classificado como 'Variável' neste período. Defina a natureza das categorias em Configurações (ou classifique lançamentos pontuais)."
+                            text: qsTr("No expense was classified as 'Variable' in this period. Set the nature of your categories in Settings (or classify individual transactions).")
                             actions: [
                                 Kirigami.Action {
-                                    text: "Configurar Categorias"
+                                    text: qsTr("Configure Categories")
                                     icon.name: "configure"
                                     onTriggered: root.currentTab = 7
                                 }
@@ -1878,32 +1885,32 @@ Kirigami.ApplicationWindow {
                                 contentItem: RowLayout {
                                     Kirigami.Icon { source: "lightbulb"; implicitWidth: 24; implicitHeight: 24 }
                                     ColumnLayout { Layout.fillWidth: true; Controls.Label { text: modelData.title; font.bold: true } Controls.Label { text: modelData.detail; wrapMode: Text.WordWrap; Layout.fillWidth: true; opacity: 0.85 } }
-                                    Controls.Label { text: "+ " + root.formatBRL(modelData.impact_monthly) + "/mês"; font.bold: true; color: Kirigami.Theme.positiveTextColor }
+                                    Controls.Label { text: qsTr("+ %1/month").arg(root.formatMoney(modelData.impact_monthly)); font.bold: true; color: Kirigami.Theme.positiveTextColor }
                                 }
                             }
                         }
 
-                        Kirigami.Heading { level: 3; text: "Top Categorias (" + (backend.behavior.period_label || "-") + ")" }
+                        Kirigami.Heading { level: 3; text: qsTr("Top Categories (%1)").arg(backend.behavior.period_label || "-") }
                         Repeater {
                             model: backend.behavior.top_categories || []
                             delegate: Kirigami.AbstractCard {
                                 Layout.fillWidth: true
                                 contentItem: ColumnLayout {
                                     spacing: 4
-                                    RowLayout { Layout.fillWidth: true; Controls.Label { text: modelData.name + " (" + modelData.count + "x)"; font.bold: true; Layout.fillWidth: true } Controls.Label { text: root.formatBRL(modelData.total) + " (" + modelData.share.toFixed(1) + "%)" } }
+                                    RowLayout { Layout.fillWidth: true; Controls.Label { text: modelData.name + " (" + modelData.count + "x)"; font.bold: true; Layout.fillWidth: true } Controls.Label { text: root.formatMoney(modelData.total) + " (" + Number(modelData.share).toLocaleString(Qt.locale(), "f", 1) + "%)" } }
                                     Controls.ProgressBar { Layout.fillWidth: true; from: 0; to: 100; value: modelData.share }
                                 }
                             }
                         }
 
-                        Kirigami.Heading { level: 3; text: "Padrão por Dia da Semana" }
+                        Kirigami.Heading { level: 3; text: qsTr("Pattern by Day of the Week") }
                         RowLayout {
                             Layout.fillWidth: true; spacing: Kirigami.Units.smallSpacing
                             Repeater {
                                 model: backend.behavior.weekday_pattern || []
                                 delegate: Kirigami.AbstractCard {
                                     Layout.fillWidth: true
-                                    contentItem: ColumnLayout { Controls.Label { text: modelData.day; font.bold: true } Controls.Label { text: root.formatBRL(modelData.total); font.pointSize: Kirigami.Theme.smallFont.pointSize } Controls.Label { text: modelData.count + " reg."; font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.7 } }
+                                    contentItem: ColumnLayout { Controls.Label { text: modelData.day; font.bold: true } Controls.Label { text: root.formatMoney(modelData.total); font.pointSize: Kirigami.Theme.smallFont.pointSize } Controls.Label { text: qsTr("%1 entries").arg(modelData.count); font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.7 } }
                                 }
                             }
                         }
@@ -1924,7 +1931,7 @@ Kirigami.ApplicationWindow {
                         Layout.fillWidth: true
                         Controls.Button { icon.name: "go-previous"; onClicked: { root.selectedCalDay = 0; backend.setCalendarMonth(-1); } }
                         Kirigami.Heading { level: 2; text: backend.calendarData.label || ""; horizontalAlignment: Text.AlignHCenter; Layout.fillWidth: true }
-                        Controls.Button { text: "Hoje"; onClicked: { root.selectedCalDay = 0; backend.resetCalendarToday(); } }
+                        Controls.Button { text: qsTr("Today"); onClicked: { root.selectedCalDay = 0; backend.resetCalendarToday(); } }
                         Controls.Button { icon.name: "go-next"; onClicked: { root.selectedCalDay = 0; backend.setCalendarMonth(1); } }
                         Controls.ToolButton {
                             icon.name: "help-about"
@@ -1940,27 +1947,27 @@ Kirigami.ApplicationWindow {
                         visible: true
                         showCloseButton: true
                         type: Kirigami.MessageType.Information
-                        text: "Mapa de calor de gastos: tons mais quentes (âmbar → laranja → terracota) indicam dias de maior despesa no mês; verde destaca dias com saldo positivo. Clique em um dia para ver os detalhes."
+                        text: qsTr("Spending heat map: warmer tones (amber → orange → terracotta) mark the days with the highest expenses in the month; green highlights days with a positive balance. Click a day to see the details.")
                     }
 
                     // Legenda do mapa de calor (paleta quente acessível para daltonismo)
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 10
-                        Controls.Label { text: "Intensidade de gastos:"; font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.78 }
-                        RowLayout { spacing: 4; Rectangle { width: 14; height: 14; radius: 3; color: Kirigami.Theme.alternateBackgroundColor; border.color: Qt.rgba(0.5,0.5,0.5,0.3) } Controls.Label { text: "Sem gasto"; font.pointSize: Kirigami.Theme.smallFont.pointSize } }
-                        RowLayout { spacing: 4; Rectangle { width: 14; height: 14; radius: 3; color: Qt.rgba(0.98, 0.84, 0.45, 0.35) } Controls.Label { text: "Baixo"; font.pointSize: Kirigami.Theme.smallFont.pointSize } }
-                        RowLayout { spacing: 4; Rectangle { width: 14; height: 14; radius: 3; color: Qt.rgba(0.95, 0.61, 0.07, 0.45) } Controls.Label { text: "Médio"; font.pointSize: Kirigami.Theme.smallFont.pointSize } }
-                        RowLayout { spacing: 4; Rectangle { width: 14; height: 14; radius: 3; color: Qt.rgba(0.90, 0.49, 0.13, 0.60) } Controls.Label { text: "Alto"; font.pointSize: Kirigami.Theme.smallFont.pointSize } }
-                        RowLayout { spacing: 4; Rectangle { width: 14; height: 14; radius: 3; color: Qt.rgba(0.83, 0.33, 0.00, 0.72) } Controls.Label { text: "Pico"; font.pointSize: Kirigami.Theme.smallFont.pointSize } }
-                        RowLayout { spacing: 4; Rectangle { width: 14; height: 14; radius: 3; color: Qt.rgba(0.15, 0.68, 0.38, 0.32); border.color: "#27ae60"; border.width: 1 } Controls.Label { text: "Receita líquida"; font.pointSize: Kirigami.Theme.smallFont.pointSize } }
+                        Controls.Label { text: qsTr("Spending intensity:"); font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.78 }
+                        RowLayout { spacing: 4; Rectangle { width: 14; height: 14; radius: 3; color: Kirigami.Theme.alternateBackgroundColor; border.color: Qt.rgba(0.5,0.5,0.5,0.3) } Controls.Label { text: qsTr("No spending"); font.pointSize: Kirigami.Theme.smallFont.pointSize } }
+                        RowLayout { spacing: 4; Rectangle { width: 14; height: 14; radius: 3; color: Qt.rgba(0.98, 0.84, 0.45, 0.35) } Controls.Label { text: qsTr("Low"); font.pointSize: Kirigami.Theme.smallFont.pointSize } }
+                        RowLayout { spacing: 4; Rectangle { width: 14; height: 14; radius: 3; color: Qt.rgba(0.95, 0.61, 0.07, 0.45) } Controls.Label { text: qsTr("Medium"); font.pointSize: Kirigami.Theme.smallFont.pointSize } }
+                        RowLayout { spacing: 4; Rectangle { width: 14; height: 14; radius: 3; color: Qt.rgba(0.90, 0.49, 0.13, 0.60) } Controls.Label { text: qsTr("High"); font.pointSize: Kirigami.Theme.smallFont.pointSize } }
+                        RowLayout { spacing: 4; Rectangle { width: 14; height: 14; radius: 3; color: Qt.rgba(0.83, 0.33, 0.00, 0.72) } Controls.Label { text: qsTr("Peak"); font.pointSize: Kirigami.Theme.smallFont.pointSize } }
+                        RowLayout { spacing: 4; Rectangle { width: 14; height: 14; radius: 3; color: Qt.rgba(0.15, 0.68, 0.38, 0.32); border.color: "#27ae60"; border.width: 1 } Controls.Label { text: qsTr("Net income"); font.pointSize: Kirigami.Theme.smallFont.pointSize } }
                         Item { Layout.fillWidth: true }
                     }
 
                     RowLayout {
                         Layout.fillWidth: true
                         Repeater {
-                            model: ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
+                            model: { var loc = Qt.locale(); var names = []; for (var i = 1; i <= 7; i++) names.push(loc.dayName(i % 7, Locale.ShortFormat)); return names; }
                             delegate: Controls.Label { text: modelData; font.bold: true; horizontalAlignment: Text.AlignHCenter; Layout.fillWidth: true; opacity: 0.75 }
                         }
                     }
@@ -2020,8 +2027,8 @@ Kirigami.ApplicationWindow {
                                         Item { Layout.fillWidth: true }
                                         Controls.Label { visible: modelData.sched_count > 0; text: "⏰" + modelData.sched_count; font.pointSize: 8 }
                                     }
-                                    Controls.Label { visible: modelData.income > 0; text: backend.privacyMode ? "+•••" : ("+R$ " + Math.round(modelData.income)); color: "#1e8449"; font.bold: true; font.pointSize: 8.5; elide: Text.ElideRight; Layout.fillWidth: true }
-                                    Controls.Label { visible: modelData.expense > 0; text: backend.privacyMode ? "-•••" : ("-R$ " + Math.round(modelData.expense)); color: "#922b21"; font.bold: true; font.pointSize: 8.5; elide: Text.ElideRight; Layout.fillWidth: true }
+                                    Controls.Label { visible: modelData.income > 0; text: backend.privacyMode ? "+•••" : ("+" + root.formatMoneyShort(modelData.income)); color: "#1e8449"; font.bold: true; font.pointSize: 8.5; elide: Text.ElideRight; Layout.fillWidth: true }
+                                    Controls.Label { visible: modelData.expense > 0; text: backend.privacyMode ? "-•••" : ("-" + root.formatMoneyShort(modelData.expense)); color: "#922b21"; font.bold: true; font.pointSize: 8.5; elide: Text.ElideRight; Layout.fillWidth: true }
                                     Item { Layout.fillHeight: true }
                                 }
                             }
@@ -2033,18 +2040,18 @@ Kirigami.ApplicationWindow {
                         visible: root.selectedCalDay > 0
                         contentItem: RowLayout {
                             spacing: Kirigami.Units.largeSpacing
-                            Controls.Label { text: "Dia " + root.selectedCalDay; font.bold: true }
-                            Controls.Label { text: "Receitas: " + root.formatBRL(root.selectedCalSummary.income); color: Kirigami.Theme.positiveTextColor; font.bold: true }
-                            Controls.Label { text: "Despesas: " + root.formatBRL(root.selectedCalSummary.expense); color: Kirigami.Theme.negativeTextColor; font.bold: true }
-                            Controls.Label { text: "Saldo do dia: " + root.formatBRL(root.selectedCalSummary.net); font.bold: true }
+                            Controls.Label { text: qsTr("Day %1").arg(root.selectedCalDay); font.bold: true }
+                            Controls.Label { text: qsTr("Income: %1").arg(root.formatMoney(root.selectedCalSummary.income)); color: Kirigami.Theme.positiveTextColor; font.bold: true }
+                            Controls.Label { text: qsTr("Expenses: %1").arg(root.formatMoney(root.selectedCalSummary.expense)); color: Kirigami.Theme.negativeTextColor; font.bold: true }
+                            Controls.Label { text: qsTr("Day balance: %1").arg(root.formatMoney(root.selectedCalSummary.net)); font.bold: true }
                             Item { Layout.fillWidth: true }
-                            Controls.Label { text: root.selectedCalSummary.tx_count + " reg. • " + root.selectedCalSummary.sched_count + " agend."; opacity: 0.72 }
+                            Controls.Label { text: qsTr("%1 entries • %2 scheduled").arg(root.selectedCalSummary.tx_count).arg(root.selectedCalSummary.sched_count); opacity: 0.72 }
                         }
                     }
 
                     Controls.Label {
                         visible: root.selectedCalDay === 0
-                        text: "Clique em um dia no calendário para ver o resumo e as movimentações."
+                        text: qsTr("Click a day in the calendar to see its summary and transactions.")
                         opacity: 0.75
                     }
 
@@ -2063,9 +2070,9 @@ Kirigami.ApplicationWindow {
                                 width: Math.max(100, calDayList.width - 16)
                                 contentItem: RowLayout {
                                     spacing: Kirigami.Units.mediumSpacing
-                                    Controls.Label { text: modelData.title + (modelData.fixed ? " [Fixo]" : ""); font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
+                                    Controls.Label { text: modelData.fixed ? qsTr("%1 [Fixed]").arg(modelData.title) : modelData.title; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
                                     Controls.Label { text: modelData.wallet + " • " + modelData.time; opacity: 0.72; font.pointSize: Kirigami.Theme.smallFont.pointSize }
-                                    Controls.Label { text: root.formatBRL(modelData.amount); font.bold: true; color: modelData.kind === "income" ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor }
+                                    Controls.Label { text: root.formatMoney(modelData.amount); font.bold: true; color: modelData.kind === "income" ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor }
                                 }
                             }
                         }
@@ -2090,7 +2097,31 @@ Kirigami.ApplicationWindow {
                         width: settingsScroll.availableWidth
                         spacing: Kirigami.Units.largeSpacing
 
-                        Kirigami.Heading { level: 2; text: "Backup & Sincronização" }
+                        Kirigami.Heading { level: 2; text: qsTr("Currency") }
+
+                        Kirigami.AbstractCard {
+                            Layout.fillWidth: true
+                            contentItem: Kirigami.FormLayout {
+                                Controls.ComboBox {
+                                    id: currencyCombo
+                                    Kirigami.FormData.label: qsTr("Currency:")
+                                    model: backend.currencyChoices
+                                    textRole: "label"
+                                    valueRole: "code"
+                                    Component.onCompleted: currentIndex = Math.max(0, indexOfValue(backend.currencyCode))
+                                    onActivated: backend.setCurrency(currentValue)
+                                }
+                                Controls.Label {
+                                    Kirigami.FormData.label: qsTr("Language:")
+                                    text: qsTr("Follows the system language (%1). Dates and numbers use the system format.").arg(Qt.locale().nativeLanguageName)
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                    opacity: 0.75
+                                }
+                            }
+                        }
+
+                        Kirigami.Heading { level: 2; text: qsTr("Backup & Sync") }
 
                         Kirigami.AbstractCard {
                             Layout.fillWidth: true
@@ -2098,49 +2129,49 @@ Kirigami.ApplicationWindow {
                                 spacing: Kirigami.Units.mediumSpacing
                                 Kirigami.FormLayout {
                                     Layout.fillWidth: true
-                                    Controls.CheckBox { id: autoBackupCheck; Kirigami.FormData.label: "Backup Automático:"; text: "Salvar periodicamente no formato Koin (.kbackup.json)"; checked: backend.autoBackupEnabled; onToggled: root.settingsDirty = true }
+                                    Controls.CheckBox { id: autoBackupCheck; Kirigami.FormData.label: qsTr("Automatic Backup:"); text: qsTr("Save periodically in Koin format (.kbackup.json)"); checked: backend.autoBackupEnabled; onToggled: root.settingsDirty = true }
                                     RowLayout {
-                                        Kirigami.FormData.label: "Frequência:"
+                                        Kirigami.FormData.label: qsTr("Frequency:")
                                         Controls.SpinBox { id: backupIntervalSpin; from: 1; to: 999; value: backend.autoBackupInterval; onValueModified: root.settingsDirty = true }
                                         Controls.ComboBox {
                                             id: backupUnitCombo
-                                            model: [{ label: "Minutos", value: "minutes" }, { label: "Horas", value: "hours" }, { label: "Dias", value: "days" }]
+                                            model: [{ label: qsTr("Minutes"), value: "minutes" }, { label: qsTr("Hours"), value: "hours" }, { label: qsTr("Days"), value: "days" }]
                                             textRole: "label"
                                             currentIndex: backend.autoBackupUnit === "minutes" ? 0 : (backend.autoBackupUnit === "days" ? 2 : 1)
                                             onActivated: root.settingsDirty = true
                                         }
                                     }
                                     RowLayout {
-                                        Kirigami.FormData.label: "Pasta de Destino:"
+                                        Kirigami.FormData.label: qsTr("Destination Folder:")
                                         Controls.TextField { id: backupDirField; Layout.fillWidth: true; text: root.pendingBackupDir; onTextEdited: { root.pendingBackupDir = text; root.settingsDirty = true; } }
-                                        Controls.Button { text: "Escolher..."; icon.name: "folder-open"; onClicked: backupFolderDialog.open() }
+                                        Controls.Button { text: qsTr("Choose..."); icon.name: "folder-open"; onClicked: backupFolderDialog.open() }
                                     }
                                     Controls.CheckBox {
                                         id: encAutoBackupCheck
-                                        Kirigami.FormData.label: "Criptografia:"
-                                        text: "Criptografar backups automáticos (.kbackup.enc)"
+                                        Kirigami.FormData.label: qsTr("Encryption:")
+                                        text: qsTr("Encrypt automatic backups (.kbackup.enc)")
                                         checked: backend.encryptedAutoBackup
                                         onToggled: root.settingsDirty = true
                                     }
                                     Controls.TextField {
                                         id: encAutoBackupPassField
                                         visible: encAutoBackupCheck.checked
-                                        Kirigami.FormData.label: "Senha do Backup:"
+                                        Kirigami.FormData.label: qsTr("Backup Password:")
                                         echoMode: TextInput.Password
-                                        placeholderText: backend.hasBackupPassword ? "•••••• (salva — digite para alterar)" : "Defina a senha dos backups automáticos"
+                                        placeholderText: backend.hasBackupPassword ? qsTr("•••••• (saved — type to change)") : qsTr("Set the password for automatic backups")
                                         onTextEdited: root.settingsDirty = true
                                     }
-                                    Controls.Label { Kirigami.FormData.label: "Último Backup:"; text: backend.lastBackupStr; opacity: 0.75 }
+                                    Controls.Label { Kirigami.FormData.label: qsTr("Last Backup:"); text: backend.lastBackupStr; opacity: 0.75 }
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: Kirigami.Units.smallSpacing
-                                    Controls.Button { text: "Backup Agora"; icon.name: "document-save"; onClicked: backend.runBackupNow() }
-                                    Controls.Button { text: "Importar Backup"; icon.name: "document-open"; onClicked: root.openFileDialog("import") }
-                                    Controls.Button { text: "Exportar Backup"; icon.name: "document-save-as"; onClicked: root.openFileDialog("exportBackup") }
+                                    Controls.Button { text: qsTr("Back Up Now"); icon.name: "document-save"; onClicked: backend.runBackupNow() }
+                                    Controls.Button { text: qsTr("Import Backup"); icon.name: "document-open"; onClicked: root.openFileDialog("import") }
+                                    Controls.Button { text: qsTr("Export Backup"); icon.name: "document-save-as"; onClicked: root.openFileDialog("exportBackup") }
                                     Item { Layout.fillWidth: true }
                                     Controls.Button {
-                                        text: root.settingsDirty ? "Salvar Preferências" : "Salvo"
+                                        text: root.settingsDirty ? qsTr("Save Preferences") : qsTr("Saved")
                                         highlighted: root.settingsDirty
                                         enabled: root.settingsDirty
                                         icon.name: root.settingsDirty ? "document-save" : "dialog-ok-apply"
@@ -2155,7 +2186,7 @@ Kirigami.ApplicationWindow {
                             }
                         }
 
-                        Kirigami.Heading { level: 2; text: "Segurança & Bloqueio por Senha" }
+                        Kirigami.Heading { level: 2; text: qsTr("Security & Password Lock") }
 
                         Kirigami.AbstractCard {
                             Layout.fillWidth: true
@@ -2166,32 +2197,32 @@ Kirigami.ApplicationWindow {
                                     Kirigami.Icon { source: backend.lockEnabled ? "object-locked" : "object-unlocked"; implicitWidth: 20; implicitHeight: 20 }
                                     Controls.Label {
                                         Layout.fillWidth: true
-                                        text: backend.lockEnabled ? "Bloqueio por senha ATIVO ao iniciar e sob demanda." : "Bloqueio por senha desativado."
+                                        text: backend.lockEnabled ? qsTr("Password lock is ON at startup and on demand.") : qsTr("Password lock is off.")
                                         font.bold: true
                                     }
                                     Controls.Button {
                                         visible: backend.lockEnabled
-                                        text: "Bloquear Agora"
+                                        text: qsTr("Lock Now")
                                         icon.name: "object-locked"
                                         onClicked: backend.lockNow()
                                     }
                                 }
                                 Kirigami.FormLayout {
                                     Layout.fillWidth: true
-                                    Controls.TextField { id: secCurrentPassField; visible: backend.lockEnabled; Kirigami.FormData.label: "Senha Atual:"; echoMode: TextInput.Password; placeholderText: "Informe a senha atual para alterar/desativar" }
-                                    Controls.TextField { id: secNewPassField; Kirigami.FormData.label: backend.lockEnabled ? "Nova Senha:" : "Definir Senha:"; echoMode: TextInput.Password; placeholderText: "Mínimo 6 caracteres" }
-                                    Controls.TextField { id: secConfirmPassField; Kirigami.FormData.label: "Confirmar Senha:"; echoMode: TextInput.Password; placeholderText: "Repita a senha" }
+                                    Controls.TextField { id: secCurrentPassField; visible: backend.lockEnabled; Kirigami.FormData.label: qsTr("Current Password:"); echoMode: TextInput.Password; placeholderText: qsTr("Enter the current password to change or disable it") }
+                                    Controls.TextField { id: secNewPassField; Kirigami.FormData.label: backend.lockEnabled ? qsTr("New Password:") : qsTr("Set Password:"); echoMode: TextInput.Password; placeholderText: qsTr("At least 6 characters") }
+                                    Controls.TextField { id: secConfirmPassField; Kirigami.FormData.label: qsTr("Confirm Password:"); echoMode: TextInput.Password; placeholderText: qsTr("Repeat the password") }
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: Kirigami.Units.smallSpacing
                                     Controls.Button {
-                                        text: backend.lockEnabled ? "Alterar Senha" : "Ativar Bloqueio por Senha"
+                                        text: backend.lockEnabled ? qsTr("Change Password") : qsTr("Enable Password Lock")
                                         icon.name: "dialog-password"
                                         highlighted: true
                                         onClicked: {
                                             if (secNewPassField.text !== secConfirmPassField.text) {
-                                                root.showPassiveNotification("As senhas não conferem.", "short");
+                                                root.showPassiveNotification(qsTr("The passwords do not match."), "short");
                                                 return;
                                             }
                                             var ok = backend.lockEnabled
@@ -2206,7 +2237,7 @@ Kirigami.ApplicationWindow {
                                     }
                                     Controls.Button {
                                         visible: backend.lockEnabled
-                                        text: "Desativar Bloqueio"
+                                        text: qsTr("Disable Lock")
                                         icon.name: "object-unlocked"
                                         onClicked: {
                                             if (backend.disablePasswordLock(secCurrentPassField.text)) {
@@ -2215,7 +2246,7 @@ Kirigami.ApplicationWindow {
                                         }
                                     }
                                     Controls.Button {
-                                        text: backend.hasResetCode ? "Regenerar Arquivo de Reset (.kreset)" : "Gerar Arquivo de Reset (.kreset)"
+                                        text: backend.hasResetCode ? qsTr("Regenerate Reset File (.kreset)") : qsTr("Generate Reset File (.kreset)")
                                         icon.name: "document-encrypted"
                                         onClicked: root.openFileDialog("resetSave")
                                     }
@@ -2226,20 +2257,20 @@ Kirigami.ApplicationWindow {
                                     spacing: Kirigami.Units.mediumSpacing
                                     Controls.CheckBox {
                                         id: autoLockTrayCheck
-                                        text: "Bloquear ao minimizar para a bandeja"
+                                        text: qsTr("Lock when minimized to the tray")
                                         checked: backend.autoLockOnTray
                                         onToggled: backend.saveAutoLockSettings(checked, backend.autoLockMinutes)
                                     }
                                     Item { Layout.fillWidth: true }
-                                    Controls.Label { text: "Inatividade:" }
+                                    Controls.Label { text: qsTr("Inactivity:") }
                                     Controls.ComboBox {
                                         id: autoLockInactivityCombo
                                         model: [
-                                            { label: "Desativado", mins: 0 },
-                                            { label: "1 minuto", mins: 1 },
-                                            { label: "5 minutos", mins: 5 },
-                                            { label: "15 minutos", mins: 15 },
-                                            { label: "30 minutos", mins: 30 }
+                                            { label: qsTr("Off"), mins: 0 },
+                                            { label: qsTr("1 minute"), mins: 1 },
+                                            { label: qsTr("%1 minutes").arg(5), mins: 5 },
+                                            { label: qsTr("%1 minutes").arg(15), mins: 15 },
+                                            { label: qsTr("%1 minutes").arg(30), mins: 30 }
                                         ]
                                         textRole: "label"
                                         currentIndex: {
@@ -2255,27 +2286,27 @@ Kirigami.ApplicationWindow {
                                 }
                                 Kirigami.Separator { Layout.fillWidth: true }
                                 Controls.Label {
-                                    text: "Recuperação via E-mail (SMTP — código temporário de 15 min):"
+                                    text: qsTr("Email Recovery (SMTP — temporary 15-minute code):")
                                     font.bold: true
                                 }
                                 Kirigami.FormLayout {
                                     Layout.fillWidth: true
-                                    Controls.TextField { id: secRecEmailField; Kirigami.FormData.label: "E-mail de Recuperação:"; text: backend.recoveryEmail; placeholderText: "seuemail@exemplo.com" }
+                                    Controls.TextField { id: secRecEmailField; Kirigami.FormData.label: qsTr("Recovery Email:"); text: backend.recoveryEmail; placeholderText: "you@example.com" }
                                     RowLayout {
-                                        Kirigami.FormData.label: "Servidor SMTP:"
+                                        Kirigami.FormData.label: qsTr("SMTP Server:")
                                         Layout.fillWidth: true
-                                        Controls.TextField { id: secSmtpHostField; Layout.fillWidth: true; text: backend.smtpHost; placeholderText: "smtp.gmail.com" }
+                                        Controls.TextField { id: secSmtpHostField; Layout.fillWidth: true; text: backend.smtpHost; placeholderText: "smtp.example.com" }
                                         Controls.SpinBox { id: secSmtpPortSpin; from: 1; to: 65535; value: backend.smtpPort }
                                         Controls.CheckBox { id: secSmtpSslCheck; text: "SSL"; checked: backend.smtpSsl }
                                     }
-                                    Controls.TextField { id: secSmtpUserField; Kirigami.FormData.label: "Usuário SMTP:"; text: backend.smtpUser; placeholderText: "seuemail@gmail.com" }
-                                    Controls.TextField { id: secSmtpPassField; Kirigami.FormData.label: "Senha / App Password:"; echoMode: TextInput.Password; placeholderText: "Deixe em branco para manter a atual" }
+                                    Controls.TextField { id: secSmtpUserField; Kirigami.FormData.label: qsTr("SMTP Username:"); text: backend.smtpUser; placeholderText: "you@example.com" }
+                                    Controls.TextField { id: secSmtpPassField; Kirigami.FormData.label: qsTr("Password / App Password:"); echoMode: TextInput.Password; placeholderText: qsTr("Leave blank to keep the current one") }
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
                                     Item { Layout.fillWidth: true }
                                     Controls.Button {
-                                        text: "Salvar Config. E-mail"
+                                        text: qsTr("Save Email Settings")
                                         icon.name: "mail-send"
                                         onClicked: {
                                             backend.saveSmtpSettings(secRecEmailField.text, secSmtpHostField.text, secSmtpPortSpin.value, secSmtpUserField.text, secSmtpPassField.text, secSmtpSslCheck.checked);
@@ -2286,7 +2317,7 @@ Kirigami.ApplicationWindow {
                             }
                         }
 
-                        Kirigami.Heading { level: 2; text: "Notificações & Bandeja (Tray)" }
+                        Kirigami.Heading { level: 2; text: qsTr("Notifications & System Tray") }
 
                         Kirigami.AbstractCard {
                             Layout.fillWidth: true
@@ -2298,25 +2329,25 @@ Kirigami.ApplicationWindow {
                                     Controls.CheckBox {
                                         id: notifCheck
                                         Layout.fillWidth: true
-                                        text: "Notificar vencimentos e dicas financeiras (Manhã, Tarde e Noite)"
+                                        text: qsTr("Notify about due dates and financial tips (morning, afternoon and evening)")
                                         checked: backend.notificationsEnabled
                                         onToggled: {
                                             var units = ["minutes", "hours", "days"];
                                             backend.saveBackupSettings(autoBackupCheck.checked, backupIntervalSpin.value, units[Math.max(0, backupUnitCombo.currentIndex)], backupDirField.text, notifCheck.checked);
                                         }
                                     }
-                                    Controls.Button { text: "Testar Agora"; icon.name: "notifications"; onClicked: backend.testNotificationNow() }
+                                    Controls.Button { text: qsTr("Test Now"); icon.name: "notifications"; onClicked: backend.testNotificationNow() }
                                 }
                                 Controls.CheckBox {
                                     id: trayCheck
-                                    text: "Minimizar para a bandeja do sistema (tray) ao fechar a janela"
+                                    text: qsTr("Minimize to the system tray when closing the window")
                                     checked: backend.minimizeToTray
                                     onToggled: backend.setMinimizeToTray(checked)
                                 }
                             }
                         }
 
-                        Kirigami.Heading { level: 2; text: "Categorias & Natureza (Fixo / Variável)" }
+                        Kirigami.Heading { level: 2; text: qsTr("Categories & Nature (Fixed / Variable)") }
 
                         Kirigami.AbstractCard {
                             Layout.fillWidth: true
@@ -2326,7 +2357,7 @@ Kirigami.ApplicationWindow {
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
                                     opacity: 0.78
-                                    text: "Defina aqui o padrão de cada categoria. Todos os lançamentos sem sobrescrita manual herdam automaticamente a natureza da categoria."
+                                    text: qsTr("Set the default for each category here. All transactions without a manual override automatically inherit the category's nature.")
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -2334,18 +2365,18 @@ Kirigami.ApplicationWindow {
                                     Controls.TextField {
                                         id: cfgNewCatNameField
                                         Layout.fillWidth: true
-                                        placeholderText: "Nova categoria (ex: Assinaturas, Energia)"
+                                        placeholderText: qsTr("New category (e.g. Subscriptions, Electricity)")
                                     }
                                     Controls.ComboBox {
                                         id: cfgNewCatTypeCombo
-                                        model: ["Despesa", "Receita"]
+                                        model: [qsTr("Expense"), qsTr("Income")]
                                     }
                                     Controls.ComboBox {
                                         id: cfgNewCatClsCombo
-                                        model: ["Variável", "Fixo", "Não classificado"]
+                                        model: [qsTr("Variable"), qsTr("Fixed"), qsTr("Unclassified")]
                                     }
                                     Controls.Button {
-                                        text: "Criar Categoria"
+                                        text: qsTr("Create Category")
                                         icon.name: "list-add"
                                         highlighted: true
                                         onClicked: {
@@ -2357,36 +2388,36 @@ Kirigami.ApplicationWindow {
                                         }
                                     }
                                 }
-                                Controls.Label { text: "Categorias de Despesa"; font.bold: true }
+                                Controls.Label { text: qsTr("Expense Categories"); font.bold: true }
                                 Flow {
                                     Layout.fillWidth: true
                                     spacing: 6
                                     Repeater {
                                         model: backend.expenseCategories
                                         delegate: Controls.Button {
-                                            property string clsLbl: modelData.classification === "fixed" ? "Fixo" : (modelData.classification === "variable" ? "Variável" : "Não classif.")
+                                            property string clsLbl: modelData.classification === "fixed" ? qsTr("Fixed") : (modelData.classification === "variable" ? qsTr("Variable") : qsTr("Unclassified", "short label"))
                                             text: modelData.name.trim() + " • " + clsLbl
                                             highlighted: modelData.classification !== "unset"
                                             flat: modelData.classification === "unset"
                                             Controls.ToolTip.visible: hovered
-                                            Controls.ToolTip.text: "Clique para alternar: Não classificado → Fixo → Variável"
+                                            Controls.ToolTip.text: qsTr("Click to cycle: Unclassified → Fixed → Variable")
                                             onClicked: backend.cycleCategoryClassification(modelData.name, 0)
                                         }
                                     }
                                 }
-                                Controls.Label { text: "Categorias de Receita"; font.bold: true }
+                                Controls.Label { text: qsTr("Income Categories"); font.bold: true }
                                 Flow {
                                     Layout.fillWidth: true
                                     spacing: 6
                                     Repeater {
                                         model: backend.incomeCategories
                                         delegate: Controls.Button {
-                                            property string clsLbl: modelData.classification === "fixed" ? "Fixo" : (modelData.classification === "variable" ? "Variável" : "Não classif.")
+                                            property string clsLbl: modelData.classification === "fixed" ? qsTr("Fixed") : (modelData.classification === "variable" ? qsTr("Variable") : qsTr("Unclassified", "short label"))
                                             text: modelData.name.trim() + " • " + clsLbl
                                             highlighted: modelData.classification !== "unset"
                                             flat: modelData.classification === "unset"
                                             Controls.ToolTip.visible: hovered
-                                            Controls.ToolTip.text: "Clique para alternar: Não classificado → Fixo → Variável"
+                                            Controls.ToolTip.text: qsTr("Click to cycle: Unclassified → Fixed → Variable")
                                             onClicked: backend.cycleCategoryClassification(modelData.name, 1)
                                         }
                                     }
@@ -2394,7 +2425,7 @@ Kirigami.ApplicationWindow {
                             }
                         }
 
-                        Kirigami.Heading { level: 2; text: "Etiquetas (#)" }
+                        Kirigami.Heading { level: 2; text: qsTr("Tags (#)") }
 
                         Kirigami.AbstractCard {
                             Layout.fillWidth: true
@@ -2406,10 +2437,10 @@ Kirigami.ApplicationWindow {
                                     Controls.TextField {
                                         id: cfgNewTagField
                                         Layout.fillWidth: true
-                                        placeholderText: "Nome da nova etiqueta (ex: faculdade, mercado, viagem)"
+                                        placeholderText: qsTr("New tag name (e.g. school, groceries, travel)")
                                     }
                                     Controls.Button {
-                                        text: "Criar Etiqueta"
+                                        text: qsTr("Create Tag")
                                         icon.name: "list-add"
                                         highlighted: true
                                         onClicked: {
@@ -2422,7 +2453,7 @@ Kirigami.ApplicationWindow {
                                 }
                                 Controls.Label {
                                     visible: backend.availableTags.length === 0
-                                    text: "Nenhuma etiqueta cadastrada ainda."
+                                    text: qsTr("No tags yet.")
                                     opacity: 0.7
                                 }
                                 Flow {
@@ -2447,7 +2478,7 @@ Kirigami.ApplicationWindow {
                                                     implicitWidth: 22
                                                     implicitHeight: 22
                                                     Controls.ToolTip.visible: hovered
-                                                    Controls.ToolTip.text: "Excluir #" + modelData
+                                                    Controls.ToolTip.text: qsTr("Delete #%1").arg(modelData)
                                                     onClicked: backend.deleteTag(modelData)
                                                 }
                                             }
@@ -2479,9 +2510,9 @@ Kirigami.ApplicationWindow {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            Kirigami.Heading { level: 2; text: "Suas Carteiras & Contas"; Layout.fillWidth: true }
+                            Kirigami.Heading { level: 2; text: qsTr("Your Wallets & Accounts"); Layout.fillWidth: true }
                             Controls.Button {
-                                text: "Nova Carteira"
+                                text: qsTr("New Wallet")
                                 icon.name: "list-add"
                                 highlighted: true
                                 onClicked: root.openWalletDialog(null)
@@ -2508,26 +2539,26 @@ Kirigami.ApplicationWindow {
                                             ColumnLayout {
                                                 Layout.fillWidth: true
                                                 spacing: 1
-                                                Controls.Label { text: modelData.name + (modelData.is_archived ? " [Arquivada]" : (modelData.exclude_from_reports ? " [Fora dos relatórios]" : (modelData.is_hidden ? " [Oculta]" : ""))); font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
-                                                Controls.Label { text: modelData.currency + " • " + modelData.tx_count + " lançamentos"; font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.7 }
+                                                Controls.Label { text: modelData.is_archived ? qsTr("%1 [Archived]").arg(modelData.name) : (modelData.exclude_from_reports ? qsTr("%1 [Excluded from reports]").arg(modelData.name) : (modelData.is_hidden ? qsTr("%1 [Hidden]").arg(modelData.name) : modelData.name)); font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
+                                                Controls.Label { text: qsTr("%1 • %2 transactions").arg(modelData.currency).arg(modelData.tx_count); font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.7 }
                                             }
                                             Kirigami.Heading {
                                                 level: 3
-                                                text: root.formatBRL(modelData.balance)
+                                                text: root.formatMoney(modelData.balance)
                                                 color: modelData.balance >= 0 ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor
                                             }
                                         }
                                         RowLayout {
                                             Layout.fillWidth: true
-                                            Controls.Label { text: "Inicial: " + root.formatBRL(modelData.initial_amount); font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.72; Layout.fillWidth: true }
+                                            Controls.Label { text: qsTr("Initial: %1").arg(root.formatMoney(modelData.initial_amount)); font.pointSize: Kirigami.Theme.smallFont.pointSize; opacity: 0.72; Layout.fillWidth: true }
                                             Controls.Button {
-                                                text: "Ver Extrato"
+                                                text: qsTr("View Statement")
                                                 icon.name: "view-financial-account"
                                                 flat: true
                                                 onClicked: { backend.openWalletDetail(modelData.id); root.currentTab = 0; }
                                             }
                                             Controls.Button {
-                                                text: "Editar"
+                                                text: qsTr("Edit")
                                                 icon.name: "edit-entry"
                                                 onClicked: root.openWalletDialog(modelData)
                                             }
@@ -2561,20 +2592,20 @@ Kirigami.ApplicationWindow {
                             Layout.fillWidth: true
                             contentItem: RowLayout {
                                 spacing: Kirigami.Units.smallSpacing
-                                Controls.Label { text: "Categoria:"; font.bold: true }
+                                Controls.Label { text: qsTr("Category:"); font.bold: true }
                                 Controls.ComboBox {
                                     id: budgetCatCombo
                                     Layout.fillWidth: true
                                     model: backend.expenseCategories
                                     textRole: "name"
                                 }
-                                Controls.Label { text: "Limite/mês (R$):"; font.bold: true }
+                                Controls.Label { text: qsTr("Limit/Month (%1):").arg(backend.currencySymbol); font.bold: true }
                                 MoneyField {
                                     id: budgetLimitField
                                     Layout.preferredWidth: 130
                                 }
                                 Controls.Button {
-                                    text: "Definir Orçamento"
+                                    text: qsTr("Set Budget")
                                     icon.name: "list-add"
                                     highlighted: true
                                     onClicked: {
@@ -2591,8 +2622,8 @@ Kirigami.ApplicationWindow {
                         Kirigami.PlaceholderMessage {
                             Layout.fillWidth: true
                             visible: backend.budgets.length === 0
-                            text: "Nenhum orçamento mensal definido"
-                            explanation: "Defina limites mensais por categoria acima para acompanhar o progresso no mês atual."
+                            text: qsTr("No monthly budgets set")
+                            explanation: qsTr("Set monthly limits per category above to track your progress in the current month.")
                         }
 
                         Repeater {
@@ -2606,14 +2637,14 @@ Kirigami.ApplicationWindow {
                                         Rectangle { width: 10; height: 18; radius: 4; color: modelData.color }
                                         Controls.Label { text: modelData.category; font.bold: true; Layout.fillWidth: true }
                                         Controls.Label {
-                                            text: root.formatBRL(modelData.spent) + " / " + root.formatBRL(modelData.limit) + " (" + modelData.pct.toFixed(1) + "%)"
+                                            text: root.formatMoney(modelData.spent) + " / " + root.formatMoney(modelData.limit) + " (" + Number(modelData.pct).toLocaleString(Qt.locale(), "f", 1) + "%)"
                                             font.bold: true
                                             color: modelData.status === "over" ? Kirigami.Theme.negativeTextColor : (modelData.status === "warning" ? Kirigami.Theme.neutralTextColor : Kirigami.Theme.positiveTextColor)
                                         }
                                         Controls.ToolButton {
                                             icon.name: "edit-delete"
                                             Controls.ToolTip.visible: hovered
-                                            Controls.ToolTip.text: "Remover orçamento"
+                                            Controls.ToolTip.text: qsTr("Remove budget")
                                             onClicked: backend.deleteBudget(modelData.category)
                                         }
                                     }
@@ -2623,7 +2654,7 @@ Kirigami.ApplicationWindow {
                                         value: modelData.bar_pct
                                     }
                                     Controls.Label {
-                                        text: modelData.remaining >= 0 ? ("Disponível no mês: " + root.formatBRL(modelData.remaining)) : ("Excedido em: " + root.formatBRL(Math.abs(modelData.remaining)))
+                                        text: modelData.remaining >= 0 ? qsTr("Left this month: %1").arg(root.formatMoney(modelData.remaining)) : qsTr("Over by: %1").arg(root.formatMoney(Math.abs(modelData.remaining)))
                                         font.pointSize: Kirigami.Theme.smallFont.pointSize
                                         opacity: 0.78
                                     }
@@ -2659,16 +2690,16 @@ Kirigami.ApplicationWindow {
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 2
-                            Controls.Label { text: "Total Guardado em Cofres"; opacity: 0.75 }
-                            Kirigami.Heading { level: 1; text: root.formatBRL(backend.totalVaultsBalance); color: Kirigami.Theme.positiveTextColor }
+                            Controls.Label { text: qsTr("Total Saved in Vaults"); opacity: 0.75 }
+                            Kirigami.Heading { level: 1; text: root.formatMoney(backend.totalVaultsBalance); color: Kirigami.Theme.positiveTextColor }
                             Controls.Label {
-                                text: "Estes valores ficam isolados e NÃO aparecem no resumo total das contas normais."
+                                text: qsTr("These amounts are kept separate and do NOT appear in the total of your regular accounts.")
                                 font.pointSize: Kirigami.Theme.smallFont.pointSize
                                 opacity: 0.72
                             }
                         }
                         Controls.Button {
-                            text: "Novo Cofre"
+                            text: qsTr("New Vault")
                             icon.name: "list-add"
                             highlighted: true
                             onClicked: root.openVaultDialog(null)
@@ -2679,8 +2710,8 @@ Kirigami.ApplicationWindow {
                 Kirigami.PlaceholderMessage {
                     Layout.fillWidth: true
                     visible: backend.vaults.length === 0
-                    text: "Nenhum cofre criado ainda"
-                    explanation: "Crie um cofre para separar reservas financeiras fora do saldo geral das suas contas."
+                    text: qsTr("No vaults yet")
+                    explanation: qsTr("Create a vault to set aside financial reserves outside the overall balance of your accounts.")
                 }
 
                 GridLayout {
@@ -2715,7 +2746,7 @@ Kirigami.ApplicationWindow {
                                     }
                                     Kirigami.Heading {
                                         level: 2
-                                        text: root.formatBRL(modelData.balance)
+                                        text: root.formatMoney(modelData.balance)
                                         color: Kirigami.Theme.positiveTextColor
                                     }
                                 }
@@ -2730,7 +2761,7 @@ Kirigami.ApplicationWindow {
                                         value: modelData.progress_pct
                                     }
                                     Controls.Label {
-                                        text: "Meta: " + root.formatBRL(modelData.goal) + " (" + modelData.progress_pct.toFixed(1) + "%)"
+                                        text: qsTr("Goal: %1 (%2%)").arg(root.formatMoney(modelData.goal)).arg(Number(modelData.progress_pct).toLocaleString(Qt.locale(), "f", 1))
                                         font.pointSize: Kirigami.Theme.smallFont.pointSize
                                         opacity: 0.75
                                     }
@@ -2740,12 +2771,12 @@ Kirigami.ApplicationWindow {
                                     Layout.fillWidth: true
                                     spacing: 6
                                     Controls.Button {
-                                        text: "Depositar"
+                                        text: qsTr("Deposit")
                                         icon.name: "list-add"
                                         onClicked: root.openVaultMoveDialog(modelData, "deposit")
                                     }
                                     Controls.Button {
-                                        text: "Resgatar"
+                                        text: qsTr("Withdraw")
                                         icon.name: "list-remove"
                                         enabled: modelData.balance > 0
                                         onClicked: root.openVaultMoveDialog(modelData, "withdraw")
@@ -2754,13 +2785,13 @@ Kirigami.ApplicationWindow {
                                     Controls.ToolButton {
                                         icon.name: "edit-entry"
                                         Controls.ToolTip.visible: hovered
-                                        Controls.ToolTip.text: "Editar cofre"
+                                        Controls.ToolTip.text: qsTr("Edit vault")
                                         onClicked: root.openVaultDialog(modelData)
                                     }
                                     Controls.ToolButton {
                                         icon.name: "edit-delete"
                                         Controls.ToolTip.visible: hovered
-                                        Controls.ToolTip.text: "Excluir cofre"
+                                        Controls.ToolTip.text: qsTr("Delete vault")
                                         onClicked: backend.deleteVault(modelData.id)
                                     }
                                 }
@@ -2770,7 +2801,7 @@ Kirigami.ApplicationWindow {
                                     Layout.fillWidth: true
                                     spacing: 2
                                     Controls.Label {
-                                        text: "Últimas movimentações:"
+                                        text: qsTr("Recent activity:")
                                         font.pointSize: Kirigami.Theme.smallFont.pointSize
                                         font.bold: true
                                         opacity: 0.75
@@ -2782,8 +2813,8 @@ Kirigami.ApplicationWindow {
                                             elide: Text.ElideRight
                                             font.pointSize: Kirigami.Theme.smallFont.pointSize
                                             opacity: 0.78
-                                            text: (modelData.kind === "deposit" ? "+ " : "- ") + root.formatBRL(modelData.amount) +
-                                                  (modelData.wallet_name ? (" (" + modelData.wallet_name + ")") : " (Avulso)") +
+                                            text: (modelData.kind === "deposit" ? "+ " : "- ") + root.formatMoney(modelData.amount) +
+                                                  (modelData.wallet_name ? (" (" + modelData.wallet_name + ")") : (" " + qsTr("(no account)"))) +
                                                   " • " + modelData.date_str + (modelData.note ? (" • " + modelData.note) : "")
                                         }
                                     }
@@ -2799,7 +2830,7 @@ Kirigami.ApplicationWindow {
     // ---------------- Diálogo: Criar / Editar Cofre ----------------
     ColorDialog {
         id: vaultColorPicker
-        title: "Escolher Cor do Cofre"
+        title: qsTr("Choose Vault Color")
         selectedColor: vaultDialog.selectedColor
         onAccepted: vaultDialog.selectedColor = selectedColor.toString()
     }
@@ -2807,7 +2838,7 @@ Kirigami.ApplicationWindow {
     Kirigami.Dialog {
         id: vaultDialog
         property string selectedColor: "#8e44ad"
-        title: root.editingVaultId >= 0 ? "Editar Cofre" : "Novo Cofre"
+        title: root.editingVaultId >= 0 ? qsTr("Edit Vault") : qsTr("New Vault")
         preferredWidth: 460
         standardButtons: Kirigami.Dialog.NoButton
         padding: Kirigami.Units.largeSpacing
@@ -2816,11 +2847,11 @@ Kirigami.ApplicationWindow {
             spacing: Kirigami.Units.mediumSpacing
             Kirigami.FormLayout {
                 Layout.fillWidth: true
-                Controls.TextField { id: vaultNameField; Kirigami.FormData.label: "Nome:"; placeholderText: "Ex: Reserva de Emergência, Viagem" }
-                MoneyField { id: vaultInitialField; Kirigami.FormData.label: "Saldo Inicial (R$):" }
-                MoneyField { id: vaultGoalField; Kirigami.FormData.label: "Meta Opcional (R$):" }
+                Controls.TextField { id: vaultNameField; Kirigami.FormData.label: qsTr("Name:"); placeholderText: qsTr("e.g. Emergency Fund, Trip") }
+                MoneyField { id: vaultInitialField; Kirigami.FormData.label: qsTr("Initial Balance (%1):").arg(backend.currencySymbol) }
+                MoneyField { id: vaultGoalField; Kirigami.FormData.label: qsTr("Optional Goal (%1):").arg(backend.currencySymbol) }
                 ColumnLayout {
-                    Kirigami.FormData.label: "Cor:"
+                    Kirigami.FormData.label: qsTr("Color:")
                     Layout.fillWidth: true
                     spacing: 6
                     Flow {
@@ -2854,21 +2885,21 @@ Kirigami.ApplicationWindow {
                             border.width: 1
                         }
                         Controls.Button {
-                            text: "Outra cor..."
+                            text: qsTr("Other Color...")
                             icon.name: "color-management"
                             flat: true
                             onClicked: vaultColorPicker.open()
                         }
                     }
                 }
-                Controls.TextField { id: vaultNotesField; Kirigami.FormData.label: "Observação:"; placeholderText: "Objetivo ou detalhes" }
+                Controls.TextField { id: vaultNotesField; Kirigami.FormData.label: qsTr("Note:"); placeholderText: qsTr("Purpose or details") }
             }
             RowLayout {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
-                Controls.Button { text: "Cancelar"; onClicked: vaultDialog.close() }
+                Controls.Button { text: qsTr("Cancel"); onClicked: vaultDialog.close() }
                 Controls.Button {
-                    text: "Salvar"
+                    text: qsTr("Save")
                     highlighted: true
                     onClicked: {
                         var initAmt = vaultInitialField.amountValue();
@@ -2888,7 +2919,7 @@ Kirigami.ApplicationWindow {
     // ---------------- Diálogo: Depositar / Resgatar Cofre ----------------
     Kirigami.Dialog {
         id: vaultMoveDialog
-        title: (root.movingVaultKind === "deposit" ? "Depositar em: " : "Resgatar de: ") + root.movingVaultName
+        title: root.movingVaultKind === "deposit" ? qsTr("Deposit into: %1").arg(root.movingVaultName) : qsTr("Withdraw from: %1").arg(root.movingVaultName)
         preferredWidth: 460
         standardButtons: Kirigami.Dialog.NoButton
         padding: Kirigami.Units.largeSpacing
@@ -2897,12 +2928,12 @@ Kirigami.ApplicationWindow {
             spacing: Kirigami.Units.mediumSpacing
             Kirigami.FormLayout {
                 Layout.fillWidth: true
-                MoneyField { id: vaultMoveAmountField; Kirigami.FormData.label: "Valor (R$):" }
+                MoneyField { id: vaultMoveAmountField; Kirigami.FormData.label: qsTr("Amount (%1):").arg(backend.currencySymbol) }
                 Controls.ComboBox {
                     id: vaultMoveWalletCombo
-                    Kirigami.FormData.label: root.movingVaultKind === "deposit" ? "Origem (Conta):" : "Destino (Conta):"
+                    Kirigami.FormData.label: root.movingVaultKind === "deposit" ? qsTr("From (Account):") : qsTr("To (Account):")
                     model: {
-                        var list = [{ id: -1, name: "Avulso (não alterar contas normais)" }];
+                        var list = [{ id: -1, name: qsTr("No account (don't change regular accounts)") }];
                         var ws = backend.wallets || [];
                         for (var i = 0; i < ws.length; i++) list.push(ws[i]);
                         return list;
@@ -2911,7 +2942,7 @@ Kirigami.ApplicationWindow {
                 }
                 DateTimePickerRow {
                     id: vaultMoveDateTime
-                    Kirigami.FormData.label: "Data e Hora:"
+                    Kirigami.FormData.label: qsTr("Date & Time:")
                     Layout.fillWidth: true
                     onEdited: vaultMoveErrorLabel.text = ""
                 }
@@ -2921,19 +2952,19 @@ Kirigami.ApplicationWindow {
                     color: Kirigami.Theme.negativeTextColor
                     font.pointSize: Kirigami.Theme.smallFont.pointSize
                 }
-                Controls.TextField { id: vaultMoveNoteField; Kirigami.FormData.label: "Observação:"; placeholderText: "Opcional" }
+                Controls.TextField { id: vaultMoveNoteField; Kirigami.FormData.label: qsTr("Note:"); placeholderText: qsTr("Optional") }
             }
             RowLayout {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
-                Controls.Button { text: "Cancelar"; onClicked: vaultMoveDialog.close() }
+                Controls.Button { text: qsTr("Cancel"); onClicked: vaultMoveDialog.close() }
                 Controls.Button {
-                    text: root.movingVaultKind === "deposit" ? "Depositar" : "Resgatar"
+                    text: root.movingVaultKind === "deposit" ? qsTr("Deposit") : qsTr("Withdraw")
                     highlighted: true
                     onClicked: {
                         var amt = vaultMoveAmountField.amountValue();
                         if (isNaN(amt) || amt <= 0) {
-                            vaultMoveErrorLabel.text = "Informe um valor maior que zero.";
+                            vaultMoveErrorLabel.text = qsTr("Enter an amount greater than zero.");
                             return;
                         }
                         var combinedDt = vaultMoveDateTime.dateTimeStr();
@@ -2957,7 +2988,7 @@ Kirigami.ApplicationWindow {
         id: backupPasswordDialog
         property string mode: "import"  // "import" | "export"
         property string targetPath: ""
-        title: mode === "export" ? "Criptografar Backup (.kbackup.enc)" : "Resgatar Backup Criptografado"
+        title: mode === "export" ? qsTr("Encrypt Backup (.kbackup.enc)") : qsTr("Restore Encrypted Backup")
         preferredWidth: 420
         standardButtons: Kirigami.Dialog.NoButton
         padding: Kirigami.Units.largeSpacing
@@ -2968,13 +2999,13 @@ Kirigami.ApplicationWindow {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 text: backupPasswordDialog.mode === "export"
-                    ? "Defina uma senha forte (AES-256-GCM) para proteger este backup:"
-                    : "Este backup é criptografado. Informe a senha para restaurar:"
+                    ? qsTr("Set a strong password (AES-256-GCM) to protect this backup:")
+                    : qsTr("This backup is encrypted. Enter the password to restore it:")
             }
             Kirigami.FormLayout {
                 Layout.fillWidth: true
-                Controls.TextField { id: backupPwdField; Kirigami.FormData.label: "Senha:"; echoMode: TextInput.Password; placeholderText: "Senha do backup" }
-                Controls.TextField { id: backupPwdConfirmField; visible: backupPasswordDialog.mode === "export"; Kirigami.FormData.label: "Confirmar:"; echoMode: TextInput.Password; placeholderText: "Repita a senha" }
+                Controls.TextField { id: backupPwdField; Kirigami.FormData.label: qsTr("Password:"); echoMode: TextInput.Password; placeholderText: qsTr("Backup password") }
+                Controls.TextField { id: backupPwdConfirmField; visible: backupPasswordDialog.mode === "export"; Kirigami.FormData.label: qsTr("Confirm:"); echoMode: TextInput.Password; placeholderText: qsTr("Repeat the password") }
             }
             Controls.Label {
                 id: backupPwdErrorLabel
@@ -2985,18 +3016,18 @@ Kirigami.ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
-                Controls.Button { text: "Cancelar"; onClicked: backupPasswordDialog.close() }
+                Controls.Button { text: qsTr("Cancel"); onClicked: backupPasswordDialog.close() }
                 Controls.Button {
-                    text: backupPasswordDialog.mode === "export" ? "Exportar Criptografado" : "Descriptografar & Importar"
+                    text: backupPasswordDialog.mode === "export" ? qsTr("Export Encrypted") : qsTr("Decrypt & Import")
                     highlighted: true
                     onClicked: {
                         if (backupPwdField.text.length === 0) {
-                            backupPwdErrorLabel.text = "Informe a senha.";
+                            backupPwdErrorLabel.text = qsTr("Enter the password.");
                             return;
                         }
                         if (backupPasswordDialog.mode === "export") {
                             if (backupPwdField.text !== backupPwdConfirmField.text) {
-                                backupPwdErrorLabel.text = "As senhas não conferem.";
+                                backupPwdErrorLabel.text = qsTr("The passwords do not match.");
                                 return;
                             }
                             if (backend.exportEncryptedBackupFile(backupPasswordDialog.targetPath, backupPwdField.text)) {
@@ -3006,7 +3037,7 @@ Kirigami.ApplicationWindow {
                             if (backend.importEncryptedBackupFile(backupPasswordDialog.targetPath, backupPwdField.text)) {
                                 backupPasswordDialog.close();
                             } else {
-                                backupPwdErrorLabel.text = "Senha incorreta ou arquivo corrompido.";
+                                backupPwdErrorLabel.text = qsTr("Wrong password or corrupted file.");
                             }
                         }
                     }
@@ -3018,7 +3049,7 @@ Kirigami.ApplicationWindow {
     // ---------------- Diálogo: Código de Reset Gerado ----------------
     Kirigami.Dialog {
         id: resetCodeResultDialog
-        title: "Arquivo de Reset Gerado"
+        title: qsTr("Reset File Generated")
         preferredWidth: 440
         standardButtons: Kirigami.Dialog.Ok
         padding: Kirigami.Units.largeSpacing
@@ -3028,7 +3059,7 @@ Kirigami.ApplicationWindow {
             Controls.Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: "Guarde o arquivo .kreset e o código abaixo em local seguro. Apenas o hash criptográfico foi salvo nas configurações:"
+                text: qsTr("Keep the .kreset file and the code below in a safe place. Only the cryptographic hash was saved in the settings:")
             }
             Controls.TextField {
                 id: resetCodeDisplayLabel
@@ -3043,7 +3074,7 @@ Kirigami.ApplicationWindow {
     // ---------------- Diálogo: Recuperação de Senha ----------------
     Kirigami.Dialog {
         id: recoveryDialog
-        title: "Recuperar Acesso ao Koin"
+        title: qsTr("Recover Access to Koin")
         preferredWidth: 480
         standardButtons: Kirigami.Dialog.NoButton
         padding: Kirigami.Units.largeSpacing
@@ -3053,8 +3084,8 @@ Kirigami.ApplicationWindow {
             Controls.TabBar {
                 id: recTabBar
                 Layout.fillWidth: true
-                Controls.TabButton { text: "Arquivo / Código de Reset" }
-                Controls.TabButton { text: "Código por E-mail" }
+                Controls.TabButton { text: qsTr("Reset File / Code") }
+                Controls.TabButton { text: qsTr("Code by Email") }
             }
 
             ColumnLayout {
@@ -3064,7 +3095,7 @@ Kirigami.ApplicationWindow {
                 RowLayout {
                     Layout.fillWidth: true
                     Controls.TextField { id: recCodeField; Layout.fillWidth: true; placeholderText: "KOIN-XXXX-XXXX-XXXX-XXXX" }
-                    Controls.Button { text: "Abrir .kreset"; icon.name: "document-open"; onClicked: root.openFileDialog("resetLoad") }
+                    Controls.Button { text: qsTr("Open .kreset"); icon.name: "document-open"; onClicked: root.openFileDialog("resetLoad") }
                 }
             }
 
@@ -3074,8 +3105,8 @@ Kirigami.ApplicationWindow {
                 spacing: Kirigami.Units.smallSpacing
                 RowLayout {
                     Layout.fillWidth: true
-                    Controls.Label { Layout.fillWidth: true; text: backend.recoveryEmail ? ("Destino: " + backend.recoveryEmail) : "E-mail/SMTP não configurado"; opacity: 0.8 }
-                    Controls.Button { text: "Enviar Código"; icon.name: "mail-send"; onClicked: backend.requestEmailRecoveryCode() }
+                    Controls.Label { Layout.fillWidth: true; text: backend.recoveryEmail ? qsTr("Send to: %1").arg(backend.recoveryEmail) : qsTr("Email/SMTP not configured"); opacity: 0.8 }
+                    Controls.Button { text: qsTr("Send Code"); icon.name: "mail-send"; onClicked: backend.requestEmailRecoveryCode() }
                 }
                 Controls.Label {
                     id: recEmailStatusLabel
@@ -3084,25 +3115,25 @@ Kirigami.ApplicationWindow {
                     wrapMode: Text.WordWrap
                     font.pointSize: Kirigami.Theme.smallFont.pointSize
                 }
-                Controls.TextField { id: recOtpField; Layout.fillWidth: true; placeholderText: "Código de 6 dígitos recebido no e-mail" }
+                Controls.TextField { id: recOtpField; Layout.fillWidth: true; placeholderText: qsTr("6-digit code received by email") }
             }
 
             Kirigami.FormLayout {
                 Layout.fillWidth: true
-                Controls.TextField { id: recNewPassField; Kirigami.FormData.label: "Nova Senha:"; echoMode: TextInput.Password; placeholderText: "Mínimo 6 caracteres" }
-                Controls.TextField { id: recConfirmPassField; Kirigami.FormData.label: "Confirmar:"; echoMode: TextInput.Password; placeholderText: "Repita a nova senha" }
+                Controls.TextField { id: recNewPassField; Kirigami.FormData.label: qsTr("New Password:"); echoMode: TextInput.Password; placeholderText: qsTr("At least 6 characters") }
+                Controls.TextField { id: recConfirmPassField; Kirigami.FormData.label: qsTr("Confirm:"); echoMode: TextInput.Password; placeholderText: qsTr("Repeat the new password") }
             }
 
             RowLayout {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
-                Controls.Button { text: "Cancelar"; onClicked: recoveryDialog.close() }
+                Controls.Button { text: qsTr("Cancel"); onClicked: recoveryDialog.close() }
                 Controls.Button {
-                    text: "Redefinir Senha"
+                    text: qsTr("Reset Password")
                     highlighted: true
                     onClicked: {
                         if (recNewPassField.text !== recConfirmPassField.text) {
-                            root.showPassiveNotification("As senhas não conferem.", "short");
+                            root.showPassiveNotification(qsTr("The passwords do not match."), "short");
                             return;
                         }
                         var ok = recTabBar.currentIndex === 0
@@ -3147,11 +3178,11 @@ Kirigami.ApplicationWindow {
                 }
                 Kirigami.Heading {
                     level: 2
-                    text: "Koin Bloqueado"
+                    text: qsTr("Koin Locked")
                     Layout.alignment: Qt.AlignHCenter
                 }
                 Controls.Label {
-                    text: "Digite sua senha para acessar suas finanças."
+                    text: qsTr("Enter your password to access your finances.")
                     Layout.alignment: Qt.AlignHCenter
                     opacity: 0.78
                 }
@@ -3159,13 +3190,13 @@ Kirigami.ApplicationWindow {
                     id: lockPassField
                     Layout.fillWidth: true
                     echoMode: TextInput.Password
-                    placeholderText: "Senha de acesso"
+                    placeholderText: qsTr("Access password")
                     onAccepted: {
                         if (backend.unlockWithPassword(lockPassField.text)) {
                             lockPassField.text = "";
                             lockErrorLabel.text = "";
                         } else {
-                            lockErrorLabel.text = "Senha incorreta.";
+                            lockErrorLabel.text = qsTr("Wrong password.");
                         }
                     }
                 }
@@ -3178,13 +3209,13 @@ Kirigami.ApplicationWindow {
                 RowLayout {
                     Layout.fillWidth: true
                     Controls.Button {
-                        text: "Esqueci a senha"
+                        text: qsTr("Forgot Password")
                         flat: true
                         onClicked: recoveryDialog.open()
                     }
                     Item { Layout.fillWidth: true }
                     Controls.Button {
-                        text: "Desbloquear"
+                        text: qsTr("Unlock")
                         icon.name: "object-unlocked"
                         highlighted: true
                         onClicked: {
@@ -3192,7 +3223,7 @@ Kirigami.ApplicationWindow {
                                 lockPassField.text = "";
                                 lockErrorLabel.text = "";
                             } else {
-                                lockErrorLabel.text = "Senha incorreta.";
+                                lockErrorLabel.text = qsTr("Wrong password.");
                             }
                         }
                     }

@@ -9,17 +9,35 @@ from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QLocale, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPageSize, QPainter, QPdfWriter, QPen
 
 from .analytics import filter_records_by_period
+from .i18n import currency_code, format_datetime, money, number, tr
 from .oinkoin_format import OinkoinLedger
 
 
 def _brl(v: float) -> str:
-    sign = "-" if v < 0 else ""
-    s = f"{abs(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    return f"{sign}R$ {s}"
+    return money(v)
+
+
+def _headers() -> list[str]:
+    return [
+        tr("ID"),
+        tr("Date"),
+        tr("Type"),
+        tr("Title"),
+        tr("Category"),
+        tr("Wallet"),
+        tr("Destination"),
+        tr("Amount"),
+        tr("Tags"),
+        tr("Description"),
+    ]
+
+
+def _row_values(r: dict[str, Any], amount: Any) -> list[Any]:
+    return [r["id"], r["date"], r["kind_label"], r["title"], r["category"], r["wallet"], r["dest"], amount, r["tags"], r["description"]]
 
 
 def _prepare_rows(
@@ -40,30 +58,32 @@ def _prepare_rows(
     )
     wmap = ledger.wallet_map()
     if wallet_id is not None and wallet_id >= 0:
-        wname_scope = str(wmap.get(wallet_id, {}).get("name") or f"Carteira {wallet_id}")
-        period_label = f"Conta: {wname_scope} • {period_label}"
+        wname_scope = str(wmap.get(wallet_id, {}).get("name") or tr("Wallet {id}", id=wallet_id))
+        period_label = tr("Account: {name} • {period}", name=wname_scope, period=period_label)
     tmap = ledger.tags_by_record()
     rows: list[dict[str, Any]] = []
     for r in sorted(filtered, key=lambda x: int(x.get("datetime") or 0), reverse=True):
         is_tr = r.get("transfer_wallet_id") is not None
         val = float(r.get("value") or 0.0)
         ctype = r.get("category_type")
-        kind = "Transferência" if is_tr else ("Receita" if (ctype == 1 or val > 0) else "Despesa")
+        kind = "transfer" if is_tr else ("income" if (ctype == 1 or val > 0) else "expense")
+        kind_label = {"transfer": tr("Transfer"), "income": tr("Income"), "expense": tr("Expense")}[kind]
         wid = int(r.get("wallet_id") or 0)
         twid = int(r["transfer_wallet_id"]) if is_tr else -1
         dt = datetime.datetime.fromtimestamp(int(r.get("datetime") or 0) / 1000.0)
         rows.append(
             {
                 "id": int(r.get("id") or 0),
-                "data": dt.strftime("%d/%m/%Y %H:%M"),
-                "tipo": kind,
-                "titulo": str(r.get("title") or ""),
-                "categoria": str(r.get("category_name") or ("Transferência" if is_tr else "Sem categoria")),
-                "carteira": str(wmap.get(wid, {}).get("name") or f"Carteira {wid}"),
-                "destino": str(wmap.get(twid, {}).get("name") or "") if is_tr else "",
-                "valor": round(val, 2),
+                "date": format_datetime(dt),
+                "kind": kind,
+                "kind_label": kind_label,
+                "title": str(r.get("title") or ""),
+                "category": str(r.get("category_name") or (tr("Transfer") if is_tr else tr("Uncategorized"))),
+                "wallet": str(wmap.get(wid, {}).get("name") or tr("Wallet {id}", id=wid)),
+                "dest": str(wmap.get(twid, {}).get("name") or "") if is_tr else "",
+                "value": round(val, 2),
                 "tags": ", ".join(tmap.get(int(r.get("id") or 0), [])),
-                "descricao": str(r.get("description") or ""),
+                "description": str(r.get("description") or ""),
             }
         )
     return rows, period_label
@@ -79,25 +99,12 @@ def export_csv(
 ) -> tuple[int, str]:
     rows, period_label = _prepare_rows(ledger, days=days, start_date=start_date, end_date=end_date, wallet_id=wallet_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    headers = ["ID", "Data", "Tipo", "Título", "Categoria", "Carteira", "Destino", "Valor", "Tags", "Descrição"]
+    decimal_point = QLocale().decimalPoint() or "."
     with open(path, "w", encoding="utf-8-sig", newline="") as f:
         writer = csv.writer(f, delimiter=";")
-        writer.writerow(headers)
+        writer.writerow(_headers())
         for r in rows:
-            writer.writerow(
-                [
-                    r["id"],
-                    r["data"],
-                    r["tipo"],
-                    r["titulo"],
-                    r["categoria"],
-                    r["carteira"],
-                    r["destino"],
-                    f"{r['valor']:.2f}".replace(".", ","),
-                    r["tags"],
-                    r["descricao"],
-                ]
-            )
+            writer.writerow(_row_values(r, f"{r['value']:.2f}".replace(".", decimal_point)))
     return len(rows), period_label
 
 
@@ -144,60 +151,46 @@ def export_xlsx(
     path.parent.mkdir(parents=True, exist_ok=True)
 
     summary_rows: list[list[Any]] = [
-        ["Relatório Koin — Resumo Financeiro", ""],
-        ["Período", period_label],
-        ["Registros no período", len(rows)],
-        ["Saldo Consolidado Atual", round(ledger.total_balance(), 2)],
-        ["Receitas no Período", behavior.get("total_income", 0.0)],
-        ["Despesas no Período", behavior.get("total_expense", 0.0)],
-        ["Resultado Líquido", behavior.get("total_net", 0.0)],
-        ["Taxa de Poupança (%)", behavior.get("overall_savings_rate", 0.0)],
-        ["Ticket Médio Despesa", behavior.get("avg_ticket", 0.0)],
-        ["Gasto Diário Médio (Burn)", behavior.get("daily_burn", 0.0)],
+        [tr("Koin report — financial summary"), ""],
+        [tr("Period"), period_label],
+        [tr("Currency"), currency_code()],
+        [tr("Entries in the period"), len(rows)],
+        [tr("Current total balance"), round(ledger.total_balance(), 2)],
+        [tr("Income in the period"), behavior.get("total_income", 0.0)],
+        [tr("Expenses in the period"), behavior.get("total_expense", 0.0)],
+        [tr("Net result"), behavior.get("total_net", 0.0)],
+        [tr("Savings rate (%)"), behavior.get("overall_savings_rate", 0.0)],
+        [tr("Average expense"), behavior.get("avg_ticket", 0.0)],
+        [tr("Average daily spending (burn rate)"), behavior.get("daily_burn", 0.0)],
         [],
-        ["Dicas de Otimização", "Economia Estimada/Mês"],
+        [tr("Savings tips"), tr("Estimated savings/month")],
     ]
     for tip in behavior.get("optimization_tips", []):
         summary_rows.append([f"{tip['title']}: {tip['detail']}", tip["impact_monthly"]])
 
-    tx_rows: list[list[Any]] = [
-        ["ID", "Data", "Tipo", "Título", "Categoria", "Carteira", "Destino", "Valor", "Tags", "Descrição"]
-    ]
+    tx_rows: list[list[Any]] = [_headers()]
     for r in rows:
-        tx_rows.append(
-            [
-                r["id"],
-                r["data"],
-                r["tipo"],
-                r["titulo"],
-                r["categoria"],
-                r["carteira"],
-                r["destino"],
-                r["valor"],
-                r["tags"],
-                r["descricao"],
-            ]
-        )
+        tx_rows.append(_row_values(r, r["value"]))
 
-    cat_rows: list[list[Any]] = [["Categoria", "Total Gasto", "Qtd", "Participação (%)"]]
+    cat_rows: list[list[Any]] = [[tr("Category"), tr("Total spent"), tr("Count"), tr("Share (%)")]]
     for c in behavior.get("top_categories", []):
         cat_rows.append([c["name"], c["total"], c["count"], c["share"]])
 
     balances = ledger.wallet_balances()
-    wallet_rows: list[list[Any]] = [["ID", "Carteira", "Moeda", "Saldo Atual", "Oculta"]]
+    wallet_rows: list[list[Any]] = [[tr("ID"), tr("Wallet"), tr("Currency"), tr("Current balance"), tr("Hidden")]]
     for w in ledger.wallets:
         if w.get("is_archived"):
             continue
         wid = int(w["id"])
         wallet_rows.append(
-            [wid, w.get("name", ""), w.get("currency", "BRL"), round(balances.get(wid, 0.0), 2), "Sim" if w.get("is_hidden") else "Não"]
+            [wid, w.get("name", ""), w.get("currency") or currency_code(), round(balances.get(wid, 0.0), 2), tr("Yes") if w.get("is_hidden") else tr("No")]
         )
 
     sheets = [
-        ("Resumo", summary_rows),
-        ("Lancamentos", tx_rows),
-        ("Categorias", cat_rows),
-        ("Carteiras", wallet_rows),
+        (tr("Summary"), summary_rows),
+        (tr("Transactions"), tx_rows),
+        (tr("Categories"), cat_rows),
+        (tr("Wallets"), wallet_rows),
     ]
 
     content_types = (
@@ -286,8 +279,8 @@ def export_pdf(
         painter.drawLine(margin, page_h - 46, margin + cw, page_h - 46)
         painter.setPen(QColor("#6e7781"))
         painter.setFont(QFont("Sans", 8))
-        painter.drawText(margin, page_h - 24, "Koin • Gestão Financeira KDE Plasma (Oinkoin)")
-        painter.drawText(QRectF(margin, page_h - 38, cw, 20), Qt.AlignmentFlag.AlignRight, f"Página {page_num}")
+        painter.drawText(margin, page_h - 24, tr("Koin • Personal finance for KDE Plasma"))
+        painter.drawText(QRectF(margin, page_h - 38, cw, 20), Qt.AlignmentFlag.AlignRight, tr("Page {number}", number=page_num))
         painter.restore()
 
     def new_page() -> int:
@@ -322,12 +315,12 @@ def export_pdf(
 
     painter.setPen(QColor("#ffffff"))
     painter.setFont(QFont("Sans", 20, QFont.Weight.Bold))
-    painter.drawText(margin, 56, "Koin • Relatório Analítico Financeiro")
+    painter.drawText(margin, 56, tr("Koin • Financial analysis report"))
     painter.setPen(QColor("#bdc3c7"))
     painter.setFont(QFont("Sans", 9))
-    now_s = datetime.datetime.now().strftime("%d/%m/%Y %H:%M")
+    now_s = format_datetime(datetime.datetime.now())
     sub_hdr = painter.fontMetrics().elidedText(
-        f"Período: {period_label}   •   Registros: {len(rows)}   •   Emitido em: {now_s}",
+        tr("Period: {period}   •   Entries: {count}   •   Issued: {date}", period=period_label, count=len(rows), date=now_s),
         Qt.TextElideMode.ElideRight,
         int(cw),
     )
@@ -336,10 +329,10 @@ def export_pdf(
 
     # ---------------- KPI Cards com faixa superior colorida ----------------
     kpis = [
-        ("Saldo Consolidado", _brl(ledger.total_balance()), "#1d99f3"),
-        ("Receitas (Período)", _brl(behavior.get("total_income", 0.0)), "#27ae60"),
-        ("Despesas (Período)", _brl(behavior.get("total_expense", 0.0)), "#da4453"),
-        ("Taxa de Poupança", f"{behavior.get('overall_savings_rate', 0.0):.1f}%", "#1abc9c"),
+        (tr("Total balance"), _brl(ledger.total_balance()), "#1d99f3"),
+        (tr("Income (period)"), _brl(behavior.get("total_income", 0.0)), "#27ae60"),
+        (tr("Expenses (period)"), _brl(behavior.get("total_expense", 0.0)), "#da4453"),
+        (tr("Savings rate"), f"{number(behavior.get('overall_savings_rate', 0.0))}%", "#1abc9c"),
     ]
     card_w = (cw - 36) / 4
     for idx, (lbl, val, col) in enumerate(kpis):
@@ -367,11 +360,12 @@ def export_pdf(
     painter.drawRoundedRect(QRectF(margin, y, cw, 38), 6, 6)
     painter.setPen(QColor("#24292f"))
     painter.setFont(QFont("Sans", 8))
-    sub_info = (
-        f"Gastos Fixos: {_brl(behavior.get('fixed_expense_total', 0))}   |   "
-        f"Gastos Variáveis: {_brl(behavior.get('variable_expense_total', 0))}   |   "
-        f"Burn Rate: {_brl(behavior.get('daily_burn', 0))}/dia   |   "
-        f"Ticket Médio: {_brl(behavior.get('avg_ticket', 0))}"
+    sub_info = tr(
+        "Fixed expenses: {fixed}   |   Variable expenses: {variable}   |   Burn rate: {burn}/day   |   Average expense: {avg}",
+        fixed=_brl(behavior.get("fixed_expense_total", 0)),
+        variable=_brl(behavior.get("variable_expense_total", 0)),
+        burn=_brl(behavior.get("daily_burn", 0)),
+        avg=_brl(behavior.get("avg_ticket", 0)),
     )
     painter.drawText(QRectF(margin + 12, y, cw - 24, 38), Qt.AlignmentFlag.AlignVCenter, sub_info)
     y += 58
@@ -379,7 +373,7 @@ def export_pdf(
     # ---------------- Gráfico de Fluxo Mensal ----------------
     m_series = behavior.get("monthly_series", [])
     if m_series:
-        section_title("Evolução Mensal (Receitas vs. Despesas)")
+        section_title(tr("Monthly trend (income vs. expenses)"))
         ensure_space(195)
         chart_rect = QRectF(margin, y, cw, 175)
         painter.setPen(QPen(QColor("#dfe3e8"), 1))
@@ -399,7 +393,7 @@ def export_pdf(
             painter.setPen(QPen(QColor("#eaeef2"), 1))
             painter.drawLine(int(gx0), int(yy), int(gx0 + gw), int(yy))
             painter.setPen(QColor("#6e7781"))
-            lbl_v = f"R$ {int(max_v * (1 - g / 4.0))}"
+            lbl_v = money(int(max_v * (1 - g / 4.0)), 0)
             painter.drawText(QRectF(margin + 6, yy - 8, pad_l - 12, 16), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, lbl_v)
 
         grp_w = gw / len(m_series)
@@ -420,7 +414,7 @@ def export_pdf(
     # ---------------- Top Categorias ----------------
     cats = behavior.get("top_categories", [])
     if cats:
-        section_title("Distribuição por Categoria (Top 8)")
+        section_title(tr("Spending by category (top 8)"))
         for cat in cats:
             ensure_space(32)
             col = QColor(cat.get("color", "#3daee9"))
@@ -436,7 +430,7 @@ def export_pdf(
             painter.drawText(
                 QRectF(margin + cw - 195, y, 195, 22),
                 Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-                f"{_brl(cat['total'])} ({cat['share']:.1f}%)",
+                f"{_brl(cat['total'])} ({number(cat['share'])}%)",
             )
             bar_x = margin + 238
             bar_max = max(80, cw - 445)
@@ -448,24 +442,25 @@ def export_pdf(
         y += 12
 
     # ---------------- Previsão & Dicas de Otimização ----------------
-    section_title(f"Previsão de Caixa ({forecast.get('days', 90)} dias) & Dicas")
+    section_title(tr("Cash forecast ({days} days) and tips", days=forecast.get("days", 90)))
     ensure_space(60)
     painter.setPen(QPen(QColor("#bfe0f7"), 1))
     painter.setBrush(QColor("#f0f7fd"))
     painter.drawRoundedRect(QRectF(margin, y, cw, 44), 6, 6)
     painter.setPen(QColor("#1f2328"))
     painter.setFont(QFont("Sans", 9, QFont.Weight.Bold))
-    fc_line = (
-        f"Cenário Cauteloso: {_brl(forecast.get('projected_conservative', 0))}    |    "
-        f"Cenário Esperado: {_brl(forecast.get('projected_base', 0))}    |    "
-        f"Cenário Favorável: {_brl(forecast.get('projected_optimistic', 0))}"
+    fc_line = tr(
+        "Cautious scenario: {low}    |    Expected scenario: {base}    |    Favorable scenario: {high}",
+        low=_brl(forecast.get("projected_conservative", 0)),
+        base=_brl(forecast.get("projected_base", 0)),
+        high=_brl(forecast.get("projected_optimistic", 0)),
     )
     painter.drawText(QRectF(margin + 14, y, cw - 28, 44), Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap, fc_line)
     y += 58
 
     painter.setFont(QFont("Sans", 9))
     for tip in behavior.get("optimization_tips", []):
-        tip_txt = f"★ {tip['title']} (+{_brl(tip['impact_monthly'])}/mês): {tip['detail']}"
+        tip_txt = "★ " + tr("{title} (+{amount}/month): {detail}", title=tip["title"], amount=_brl(tip["impact_monthly"]), detail=tip["detail"])
         bound = painter.boundingRect(QRectF(margin + 12, 0, cw - 24, 300), Qt.TextFlag.TextWordWrap, tip_txt)
         box_h = max(32, int(bound.height()) + 14)
         ensure_space(box_h + 8)
@@ -483,7 +478,7 @@ def export_pdf(
     # ---------------- Análise Ollama (se presente) ----------------
     if ollama_analysis.strip():
         y += 8
-        section_title("Análise Inteligente (Ollama Local)")
+        section_title(tr("AI analysis (local Ollama)"))
         painter.setFont(QFont("Sans", 9))
         for para in ollama_analysis.strip().splitlines():
             line = para.strip()
@@ -499,17 +494,17 @@ def export_pdf(
     # ---------------- Tabela Zebrada de Lançamentos ----------------
     if include_records:
         y += 12
-        section_title("Lançamentos do Período (Recentes)")
+        section_title(tr("Transactions in the period (most recent)"))
         ensure_space(40)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor("#232629"))
         painter.drawRoundedRect(QRectF(margin, y, cw, 26), 4, 4)
         painter.setPen(QColor("#ffffff"))
         painter.setFont(QFont("Sans", 8, QFont.Weight.Bold))
-        painter.drawText(margin + 10, y + 17, "Data")
-        painter.drawText(margin + 150, y + 17, "Tipo")
-        painter.drawText(margin + 250, y + 17, "Título / Categoria / Carteira")
-        painter.drawText(QRectF(margin + cw - 130, y, 120, 26), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, "Valor")
+        painter.drawText(margin + 10, y + 17, tr("Date"))
+        painter.drawText(margin + 150, y + 17, tr("Type"))
+        painter.drawText(margin + 250, y + 17, tr("Title / Category / Wallet"))
+        painter.drawText(QRectF(margin + cw - 130, y, 120, 26), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, tr("Amount"))
         y += 28
 
         painter.setFont(QFont("Sans", 8))
@@ -521,14 +516,14 @@ def export_pdf(
                 painter.setBrush(QColor("#f6f8fa"))
                 painter.drawRect(QRectF(margin, y, cw, 22))
             painter.setPen(QColor("#24292f"))
-            painter.drawText(margin + 10, y + 15, r["data"][:16])
-            painter.drawText(margin + 150, y + 15, r["tipo"])
-            desc = f"{r['titulo'] or r['categoria']} • {r['carteira']}"
+            painter.drawText(margin + 10, y + 15, r["date"][:16])
+            painter.drawText(margin + 150, y + 15, r["kind_label"])
+            desc = f"{r['title'] or r['category']} • {r['wallet']}"
             desc_el = painter.fontMetrics().elidedText(desc, Qt.TextElideMode.ElideRight, desc_max_w)
             painter.drawText(QRectF(margin + 250, y, desc_max_w, 22), Qt.AlignmentFlag.AlignVCenter, desc_el)
-            val_col = "#27ae60" if r["tipo"] == "Receita" else ("#1d99f3" if r["tipo"] == "Transferência" else "#da4453")
+            val_col = "#27ae60" if r["kind"] == "income" else ("#1d99f3" if r["kind"] == "transfer" else "#da4453")
             painter.setPen(QColor(val_col))
-            painter.drawText(QRectF(margin + cw - 130, y, 120, 22), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, _brl(r["valor"]))
+            painter.drawText(QRectF(margin + cw - 130, y, 120, 22), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, _brl(r["value"]))
             y += 22
 
     draw_footer()

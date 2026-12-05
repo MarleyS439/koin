@@ -7,6 +7,8 @@ import shutil
 import subprocess
 from typing import Any
 
+from . import APP_ID
+from .i18n import money, number, tr
 from .oinkoin_format import ScheduledItem
 
 
@@ -42,7 +44,7 @@ def send_desktop_notification(title: str, body: str, urgency: str = "normal", pl
             [
                 exe,
                 "-a", "Koin",
-                "-i", "koin",
+                "-i", APP_ID,
                 "-u", urgency,
                 "-h", "string:sound-name:message-new-instant",
                 title,
@@ -82,12 +84,23 @@ def due_schedules_summary(schedules: list[ScheduledItem], now_dt: datetime.datet
             continue
         due_date = datetime.datetime.fromtimestamp(s.next_datetime_ms / 1000.0).date()
         if due_date < today:
-            lines.append(f"Vencido: {s.title} (R$ {abs(s.value):.2f})")
+            lines.append(tr("Overdue: {title} ({amount})", title=s.title, amount=money(abs(s.value))))
         elif due_date == today:
-            lines.append(f"Vence hoje: {s.title} (R$ {abs(s.value):.2f})")
+            lines.append(tr("Due today: {title} ({amount})", title=s.title, amount=money(abs(s.value))))
         elif due_date == tomorrow:
-            lines.append(f"Vence amanhã: {s.title} (R$ {abs(s.value):.2f})")
+            lines.append(tr("Due tomorrow: {title} ({amount})", title=s.title, amount=money(abs(s.value))))
     return len(lines), lines
+
+
+def due_schedules_tomorrow(schedules: list[ScheduledItem], now_dt: datetime.datetime | None = None) -> list[str]:
+    """Lines for active schedules due tomorrow."""
+    now = now_dt or datetime.datetime.now()
+    tomorrow = now.date() + datetime.timedelta(days=1)
+    return [
+        tr("Due tomorrow: {title} ({amount})", title=s.title, amount=money(abs(s.value)))
+        for s in schedules
+        if s.active and datetime.datetime.fromtimestamp(s.next_datetime_ms / 1000.0).date() == tomorrow
+    ]
 
 
 def _activity_stats(records: list[dict[str, Any]] | None, now_dt: datetime.datetime) -> tuple[int | None, int]:
@@ -142,93 +155,104 @@ def build_daily_tip(
         bal = float(v.get("balance") or 0.0)
         goal = float(v.get("goal") or 0.0)
         if goal > 0 and 0.75 * goal <= bal < goal:
-            near_goal_vaults.append((v.get("name", "Cofre"), (bal / goal) * 100.0, goal - bal))
+            near_goal_vaults.append((v.get("name", tr("Vault")), (bal / goal) * 100.0, goal - bal))
 
     if slot == "morning":
-        title = "Koin • Bom dia! Radar Financeiro"
+        title = tr("Koin • Good morning! Money radar")
         if due_cnt > 0:
-            body = f"{due_cnt} compromisso(s): " + " | ".join(due_lines[:2])
+            body = tr("{count} upcoming payment(s): {items}", count=due_cnt, items=" | ".join(due_lines[:2]))
         elif total_balance < 0:
-            body = f"Atenção: saldo geral das contas está negativo (R$ {total_balance:.2f}). Revise seus gastos hoje."
+            body = tr("Heads up: your overall balance is negative ({amount}). Review your spending today.", amount=money(total_balance))
         elif days_since is None:
-            body = "Bom dia! Registre seu primeiro lançamento hoje para começar a acompanhar seus gastos."
+            body = tr("Good morning! Record your first entry today to start tracking your spending.")
         elif days_since >= 3:
-            body = f"Faz {days_since} dias sem novos registros! Anote seus gastos para manter o controle em dia."
+            body = tr("No new entries for {days} days! Write down your spending to stay on top of it.", days=days_since)
         elif alert_budgets:
             b0 = alert_budgets[0]
-            body = f"Orçamento '{b0['category']}' em {b0['pct']:.0f}% (R$ {b0['spent']:.2f} / R$ {b0['limit']:.2f})."
+            body = tr("Budget '{category}' at {pct}% ({spent} / {limit}).", category=b0["category"], pct=number(b0["pct"], 0), spent=money(b0["spent"]), limit=money(b0["limit"]))
         elif anomalies:
             a0 = anomalies[0]
-            body = f"Anomalia recente: {a0['title']} (R$ {a0['amount']:.2f}, {a0['ratio']:.1f}x a média de {a0['category']})."
+            body = tr("Recent anomaly: {title} ({amount}, {ratio}x the usual for {category}).", title=a0["title"], amount=money(a0["amount"]), ratio=number(a0["ratio"]), category=a0["category"])
         else:
             burn = float(behavior.get("daily_burn") or 0.0)
             runway = int(behavior.get("runway_days") or -1)
             if runway > 0:
-                body = f"Gasto diário: R$ {burn:.2f}/dia. No ritmo atual, saldo cobre ~{runway} dias."
+                body = tr("Daily spending: {amount}/day. At this pace, your balance lasts ~{days} days.", amount=money(burn), days=runway)
             else:
-                body = f"Saldo atual: R$ {total_balance:.2f} • Ritmo médio de saída: R$ {burn:.2f}/dia."
+                body = tr("Current balance: {balance} • Average spending: {amount}/day.", balance=money(total_balance), amount=money(burn))
         return title, body
 
     if slot == "afternoon":
-        title = "Koin • Insight da Tarde"
+        title = tr("Koin • Afternoon insight")
         candidates: list[str] = []
         if days_since is not None and days_since >= 2:
             candidates.append(
-                f"Você está há {days_since} dias sem registrar movimentações. 30 segundos agora evitam esquecimentos!"
+                tr("You have not recorded anything for {days} days. 30 seconds now keeps things from slipping!", days=days_since)
             )
         if streak >= 3:
             candidates.append(
-                f"Sequência ativa de {streak} dias registrando suas finanças! Consistência gera clareza."
+                tr("{days}-day streak of tracking your finances! Consistency brings clarity.", days=streak)
             )
         wk_share = float(behavior.get("weekend_share") or 0.0)
         if weekday >= 4 and wk_share >= 32.0:
             candidates.append(
-                f"Fim de semana concentra {wk_share:.0f}% dos seus gastos. Defina um teto antes de sair."
+                tr("Weekends account for {pct}% of your spending. Set a limit before going out.", pct=number(wk_share, 0))
             )
         if near_goal_vaults:
             vname, pct, missing = near_goal_vaults[0]
             candidates.append(
-                f"Cofre '{vname}' já atingiu {pct:.0f}% da meta! Faltam R$ {missing:.2f} para concluir."
+                tr("Vault '{name}' has reached {pct}% of its goal! {amount} to go.", name=vname, pct=number(pct, 0), amount=money(missing))
             )
         if tips:
             candidates.append(f"{tips[0]['title']}: {tips[0]['detail']}")
         if behavior.get("micro_count", 0) >= 5:
             candidates.append(
-                f"Microgastos (≤ R$ 30): {behavior['micro_count']} compras somam "
-                f"R$ {behavior['micro_total']:.2f} ({behavior.get('micro_share', 0):.0f}% das despesas)."
+                tr(
+                    "Small purchases (≤ {limit}): {count} purchases add up to {total} ({pct}% of expenses).",
+                    limit=money(30, 0),
+                    count=behavior["micro_count"],
+                    total=money(behavior["micro_total"]),
+                    pct=number(behavior.get("micro_share", 0), 0),
+                )
             )
         if float(behavior.get("unclassified_expense_total") or 0.0) > 0:
             candidates.append(
-                "Classifique seus gastos como Fixo ou Variável em Lançamentos para destravar metas de economia."
+                tr("Mark your categories as Fixed or Variable in Transactions to unlock savings goals.")
             )
         if float(behavior.get("total_net") or 0.0) > 0 and (vaults or []):
-            v0 = vaults[0].get("name", "Cofre")
+            v0 = vaults[0].get("name", tr("Vault"))
             candidates.append(
-                f"Saldo positivo no período! Que tal separar uma reserva no cofre '{v0}'?"
+                tr("Positive balance this period! How about setting some aside in the vault '{name}'?", name=v0)
             )
 
         if candidates:
             body = candidates[now.toordinal() % len(candidates)]
         else:
-            body = f"Taxa de poupança no período: {behavior.get('overall_savings_rate', 0.0):.1f}%."
+            body = tr("Savings rate in the period: {pct}%.", pct=number(behavior.get("overall_savings_rate", 0.0)))
         return title, body
 
     # night
-    title = "Koin • Fechamento do Dia"
-    tomorrow_lines = [ln for ln in due_lines if ln.startswith("Vence amanhã")]
+    title = tr("Koin • End of the day")
+    tomorrow_lines = due_schedules_tomorrow(schedules, now_dt=now)
     if tomorrow_lines:
-        body = f"Lembrete para amanhã: {tomorrow_lines[0]}."
+        body = tr("Reminder for tomorrow: {item}.", item=tomorrow_lines[0])
     elif due_cnt > 0:
-        body = f"Atenção antes de fechar o dia: {due_lines[0]}."
+        body = tr("Before you call it a day: {item}.", item=due_lines[0])
     elif days_since is None or days_since >= 1:
-        msg_dias = "Nenhum lançamento registrado ainda." if days_since is None else (
-            "Nenhum lançamento registrado hoje." if days_since == 1 else f"Há {days_since} dias sem registros."
-        )
-        body = f"{msg_dias} Que tal anotar os gastos de hoje antes de encerrar o dia?"
+        if days_since is None:
+            body = tr("No entries recorded yet. How about writing down today's spending before the day ends?")
+        elif days_since == 1:
+            body = tr("No entries recorded today. How about writing down today's spending before the day ends?")
+        else:
+            body = tr(
+                "No entries for {days} days. How about writing down today's spending before the day ends?",
+                days=days_since,
+            )
     else:
         net = float(behavior.get("total_net") or 0.0)
         rate = float(behavior.get("overall_savings_rate") or 0.0)
-        sign = "+" if net >= 0 else "-"
-        streak_txt = f" • Sequência: {streak} dias" if streak >= 2 else ""
-        body = f"Dia registrado! Resultado do período: {sign}R$ {abs(net):.2f} (poupança de {rate:.1f}%){streak_txt}."
+        sign = "+" if net >= 0 else ""
+        body = tr("Day recorded! Result for the period: {amount} (savings rate {pct}%).", amount=sign + money(net), pct=number(rate))
+        if streak >= 2:
+            body += " " + tr("Streak: {days} days.", days=streak)
     return title, body

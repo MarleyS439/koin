@@ -4,8 +4,9 @@ Copyright © 2026 MarleyS439. All rights reserved.
 A Portuguese translation follows below. If the two versions differ, this
 English version prevails.
 
-Koin, including the source code, binaries, translations, icons, texts and
-documentation in this repository (the "Software"), is the property of
+Koin, a personal finance manager for KDE Plasma, including the source code,
+binaries, translations, icons, texts and documentation in this repository
+(the "Software"), is the property of
 MarleyS439 (the "Author"). The Software is licensed, not sold. The source code
 is published for reference only; this does not make it free or open-source
 software.
@@ -16,7 +17,8 @@ software.
       https://github.com/MarleyS439/koin;
    b) install and use the Software, for personal or professional purposes, on
       any number of computers;
-   c) run and install the official, unmodified source code for your own use only;
+   c) run and install the official, unmodified source code for their own use
+      only, as install.sh does;
    d) read the source code to understand how it works or to review its
       security.
 
@@ -41,9 +43,13 @@ software.
 
 4. THIRD-PARTY COMPONENTS
    The Software uses third-party components installed on the system or declared
-   as dependencies, such as Qt, KDE Frameworks / Kirigami, and PySide6, which remain governed by their own
-   licenses. This license does not change the rights those licenses grant for
-   those components.
+   as dependencies, such as Qt, KDE Frameworks / Kirigami, PySide6 and the
+   Python "cryptography" package, which remain governed by their own licenses.
+   This license does not change the rights those licenses grant for those
+   components. The Software can read and write backups in the file format of
+   Oinkoin, a third-party app; the Software is not affiliated with, endorsed
+   by or connected to Oinkoin or its authors, and their names and trademarks
+   belong to their respective owners.
 
 5. NO WARRANTY
    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
@@ -75,8 +81,9 @@ Copyright © 2026 MarleyS439. Todos os direitos reservados.
 Esta é uma tradução da licença acima, em inglês. Se as duas versões forem
 diferentes, prevalece a versão em inglês.
 
-O Koin, incluindo o código-fonte, os binários, as traduções, os ícones, os
-textos e a documentação deste repositório (o "Software"), é propriedade de
+O Koin, um gerenciador de finanças pessoais para o KDE Plasma, incluindo o
+código-fonte, os binários, as traduções, os ícones, os textos e a
+documentação deste repositório (o "Software"), é propriedade de
 MarleyS439 (o "Autor"). O Software é licenciado, não vendido. O código-fonte
 está publicado apenas para consulta; isso não o torna software livre nem de
 código aberto.
@@ -87,7 +94,8 @@ código aberto.
       https://github.com/MarleyS439/koin;
    b) instalar e usar o Software, para fins pessoais ou profissionais, em
       quantos computadores quiser;
-   c) executar e instalar o código-fonte oficial, sem alterações, apenas para uso próprio;
+   c) executar e instalar o código-fonte oficial, sem alterações, apenas para
+      uso próprio, como faz o install.sh;
    d) ler o código-fonte para entender o funcionamento ou avaliar a segurança.
 
 2. O QUE NÃO É PERMITIDO
@@ -112,9 +120,13 @@ código aberto.
 
 4. COMPONENTES DE TERCEIROS
    O Software usa componentes de terceiros instalados no sistema ou declarados
-   como dependências, como Qt, KDE Frameworks / Kirigami e PySide6, que continuam regidos por suas
-   próprias licenças. Esta licença não altera os direitos que essas licenças
-   concedem sobre aqueles componentes.
+   como dependências, como Qt, KDE Frameworks / Kirigami, PySide6 e o pacote
+   Python "cryptography", que continuam regidos por suas próprias licenças.
+   Esta licença não altera os direitos que essas licenças concedem sobre
+   aqueles componentes. O Software consegue ler e gravar backups no formato de
+   arquivo do Oinkoin, um aplicativo de terceiros; o Software não é afiliado,
+   endossado nem ligado ao Oinkoin ou a seus autores, e os nomes e marcas
+   pertencem aos respectivos donos.
 
 5. SEM GARANTIA
    O SOFTWARE É FORNECIDO "NO ESTADO EM QUE SE ENCONTRA", SEM GARANTIAS DE

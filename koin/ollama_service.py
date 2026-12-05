@@ -7,6 +7,8 @@ import urllib.error
 import urllib.request
 from typing import Any
 
+from .i18n import tr
+
 OLLAMA_BASE = "http://127.0.0.1:11434"
 _VISION_HINTS = ("moondream", "llava", "bakllava", "minicpm-v")
 
@@ -42,12 +44,15 @@ def analyze_with_ollama(
     """Envia métricas agregadas ao Ollama via streaming para evitar timeouts."""
     if any(v in model.lower() for v in _VISION_HINTS):
         raise RuntimeError(
-            f"O modelo '{model}' é voltado para visão/imagens e pode travar em texto. "
-            "Escolha um modelo de texto (ex: llama3.2:latest ou qwen2.5:3b-instruct)."
+            tr(
+                "The model '{model}' is meant for vision/images and may hang on text. "
+                "Choose a text model (e.g. llama3.2:latest or qwen2.5:3b-instruct).",
+                model=model,
+            )
         )
 
     anomalies_txt = "; ".join(
-        f"{a['title'][:18]}({a['ratio']:.1f}x media {a['category']})"
+        f"{a['title'][:18]}({a['ratio']:.1f}x avg {a['category']})"
         for a in behavior.get("anomalies", [])[:2]
     )
     peak_day = max(behavior.get("weekday_pattern", [{"day": "-", "total": 0}]), key=lambda x: x["total"])["day"]
@@ -55,24 +60,30 @@ def analyze_with_ollama(
     unclass_exp = float(behavior.get("unclassified_expense_total", 0))
 
     # Prompt focado em padrões ocultos, sem Markdown, explicativo e objetivo
-    prompt = (
-        "Você é um consultor financeiro pessoal. Responda em português do Brasil.\n"
-        "REGRAS OBRIGATÓRIAS:\n"
-        "- NÃO use formatação Markdown (sem **, sem ###, sem *, sem crases).\n"
-        "- NÃO repita os números ou totais informados abaixo.\n"
-        "- Seja explicativo no porquê de cada recomendação, mantendo objetividade (máx 160 palavras).\n\n"
-        f"Dados: Poupança={behavior.get('overall_savings_rate', 0):.1f}%, "
-        f"Fixos={behavior.get('fixed_expense_total', 0):.0f}, "
-        f"VariaveisConfirmados={var_exp:.0f}, "
-        f"NaoClassificados={unclass_exp:.0f} (não presuma que são cortáveis), "
-        f"FimDeSemana={behavior.get('weekend_share', 0):.0f}%, PicoSemanal={peak_day}, "
-        f"Microgastos={behavior.get('micro_count', 0)}x, "
-        f"Prev{forecast.get('days', 90)}d={forecast.get('projected_base', 0):.0f} (atual={balance:.0f}), "
-        f"Anomalias=[{anomalies_txt or 'nenhuma'}].\n\n"
-        "Estruture em 3 parágrafos curtos numerados (1., 2., 3.) com texto limpo:\n"
-        "1. Padrão comportamental ou risco oculto identificado e por que ele importa.\n"
-        "2. Ajuste prático de hábito ou revisão de anomalia (respeitando fixos e não classificados).\n"
-        "3. Estratégia de liquidez e reserva para o próximo mês."
+    # The data line uses fixed English keys; the instructions follow the interface language.
+    data_line = (
+        f"SavingsRate={behavior.get('overall_savings_rate', 0):.1f}%, "
+        f"Fixed={behavior.get('fixed_expense_total', 0):.0f}, "
+        f"ConfirmedVariable={var_exp:.0f}, "
+        f"Unclassified={unclass_exp:.0f}, "
+        f"Weekend={behavior.get('weekend_share', 0):.0f}%, WeeklyPeak={peak_day}, "
+        f"SmallPurchases={behavior.get('micro_count', 0)}x, "
+        f"Forecast{forecast.get('days', 90)}d={forecast.get('projected_base', 0):.0f} (current={balance:.0f}), "
+        f"Anomalies=[{anomalies_txt or '-'}]"
+    )
+    prompt = tr(
+        "You are a personal finance advisor. Answer in English.\n"
+        "MANDATORY RULES:\n"
+        "- Do NOT use Markdown formatting (no **, no ###, no *, no backticks).\n"
+        "- Do NOT repeat the numbers or totals given below.\n"
+        "- Explain why behind each recommendation while staying objective (max 160 words).\n"
+        "- Do not assume unclassified expenses can be cut.\n\n"
+        "Data: {data}.\n\n"
+        "Structure the answer as 3 short numbered paragraphs (1., 2., 3.) in plain text:\n"
+        "1. A behavioral pattern or hidden risk you identified and why it matters.\n"
+        "2. A practical habit change or anomaly review (respecting fixed and unclassified expenses).\n"
+        "3. A liquidity and savings strategy for next month.",
+        data=data_line,
     )
 
     payload = json.dumps(
@@ -104,7 +115,7 @@ def analyze_with_ollama(
                     break
         text = "".join(chunks).strip()
         if not text:
-            raise RuntimeError("O modelo retornou resposta vazia.")
+            raise RuntimeError(tr("The model returned an empty answer."))
         # Remove qualquer resquício de formatação Markdown
         import re as _re
         text = _re.sub(r"\*\*(.*?)\*\*", r"\1", text)
@@ -112,6 +123,6 @@ def analyze_with_ollama(
         text = _re.sub(r"^#{1,6}\s*", "", text, flags=_re.MULTILINE)
         return text
     except urllib.error.URLError as exc:
-        raise RuntimeError(f"Ollama indisponível em {OLLAMA_BASE}: {exc.reason}") from exc
+        raise RuntimeError(tr("Ollama is not available at {url}: {reason}", url=OLLAMA_BASE, reason=exc.reason)) from exc
     except Exception as exc:
-        raise RuntimeError(f"Erro na análise Ollama: {exc}") from exc
+        raise RuntimeError(tr("Ollama analysis failed: {error}", error=exc)) from exc

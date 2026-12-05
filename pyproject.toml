@@ -1,15 +1,33 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "koin"
-version = "0.2.0"
-description = "Aplicação KDE Plasma Qt6/Kirigami para gestão financeira compatível com backups do Oinkoin"
+version = "0.3.0"
+description = "Personal finance manager for KDE Plasma (Qt 6 / Kirigami) that reads and writes Oinkoin-format backups"
 readme = "README.md"
-license = { text = "Proprietary" }
+license = "LicenseRef-Proprietary"
+license-files = ["LICENSE"]
+authors = [{ name = "MarleyS439" }]
+classifiers = [
+    "Private :: Do Not Upload",
+    "Programming Language :: Python :: 3",
+    "Environment :: X11 Applications :: KDE",
+    "Topic :: Office/Business :: Financial",
+]
 requires-python = ">=3.11"
-dependencies = ["PySide6>=6.6"]
+dependencies = ["PySide6>=6.6", "cryptography>=41"]
+
+[project.urls]
+Homepage = "https://github.com/MarleyS439/koin"
+Issues = "https://github.com/MarleyS439/koin/issues"
 
 [project.scripts]
 koin = "koin.main:main"
+
+[tool.setuptools]
+packages = ["koin"]
+
+[tool.setuptools.package-data]
+koin = ["qml/*.qml", "translations/*.qm"]

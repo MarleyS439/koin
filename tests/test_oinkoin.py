@@ -1,5 +1,7 @@
 """Testes unitários e de compatibilidade com backups do Oinkoin."""
 
+import _isolate  # noqa: F401  (must come before koin imports)
+
 import tempfile
 import time
 import unittest
@@ -8,11 +10,9 @@ from pathlib import Path
 from koin.analytics import analyze_behavior, build_calendar_month, filter_records_by_period, forecast_cashflow, simulate_investment
 from koin.notifications import build_daily_tip, due_schedules_summary
 from koin.oinkoin_format import (
-    DEFAULT_BACKUP_DIR,
     OinkoinLedger,
     ScheduledItem,
     argb_str_to_hex,
-    find_latest_oinkoin_backup,
     parse_csv_transactions,
 )
 from koin.ollama_service import _model_priority
@@ -45,7 +45,7 @@ class TestOinkoinAndAnalytics(unittest.TestCase):
         )
         now_ms = int(time.time() * 1000)
         ledger.add_record("income", 3000.0, 1, "Salário", "Salário", datetime_ms=now_ms - 86400_000)
-        ledger.add_record("expense", 500.0, 1, "Mercado", "Alimentação", datetime_ms=now_ms - 43200_000, tags=["casa"])
+        ledger.add_record("expense", 500.0, 1, "Mercado", "Food", datetime_ms=now_ms - 43200_000, tags=["casa"])
         ledger.add_record("transfer", 1000.0, 1, "Reserva", transfer_wallet_id=2, datetime_ms=now_ms)
 
         bals = ledger.wallet_balances()
@@ -92,15 +92,6 @@ class TestOinkoinAndAnalytics(unittest.TestCase):
         self.assertGreater(inv["final_gross"], inv["total_invested"])
         self.assertGreater(inv["final_real"], 0.0)
 
-    def test_real_oinkoin_backup_readable_if_present(self) -> None:
-        latest = find_latest_oinkoin_backup(DEFAULT_BACKUP_DIR)
-        if latest is None:
-            self.skipTest("Backup Oinkoin não presente")
-        ledger = OinkoinLedger.from_file(latest)
-        self.assertGreater(len(ledger.records), 0)
-        beh = analyze_behavior(ledger)
-        self.assertIn("monthly_series", beh)
-
     def test_csv_paste_and_report_exports(self) -> None:
         csv_raw = (
             "Data;Título;Valor;Tipo;Categoria\n"
@@ -118,7 +109,7 @@ class TestOinkoinAndAnalytics(unittest.TestCase):
 
         ledger = OinkoinLedger.empty()
         ledger.add_record("income", 2000.0, 1, "Salário", "Salário")
-        ledger.add_record("expense", 150.0, 1, "Mercado", "Alimentação")
+        ledger.add_record("expense", 150.0, 1, "Mercado", "Food")
         beh = analyze_behavior(ledger)
         fc = forecast_cashflow(ledger, days=30)
 
@@ -163,9 +154,9 @@ class TestOinkoinAndAnalytics(unittest.TestCase):
         ledger.add_category("Educação", 0, classification="fixed")
         now_ms = int(time.time() * 1000)
         ledger.add_record("expense", 1500.0, 1, "Faculdade", "Educação", datetime_ms=now_ms, description="Mensalidade", tags=["estudo"])
-        r2 = ledger.add_record("expense", 400.0, 1, "Delivery", "Alimentação", datetime_ms=now_ms)
+        r2 = ledger.add_record("expense", 400.0, 1, "Delivery", "Food", datetime_ms=now_ms)
 
-        ok = ledger.update_record(int(r2["id"]), "expense", 450.0, 1, "Delivery Pizza", "Alimentação", description="Fim de semana", tags=["lazer"])
+        ok = ledger.update_record(int(r2["id"]), "expense", 450.0, 1, "Delivery Pizza", "Food", description="Fim de semana", tags=["lazer"])
         self.assertTrue(ok)
         self.assertIn("lazer", ledger.all_tags())
 
@@ -175,10 +166,10 @@ class TestOinkoinAndAnalytics(unittest.TestCase):
         self.assertAlmostEqual(beh["variable_expense_total"], 0.0)
         # Dicas não devem sugerir cortar Faculdade (Fixo) nem Delivery (Não classificado)
         self.assertEqual(beh["optimization_tips"], [])
-        ledger.set_category_classification("Alimentação", 0, "variable")
+        ledger.set_category_classification("Food", 0, "variable")
         beh2 = analyze_behavior(ledger, days=-2, now_ms=now_ms)
         self.assertAlmostEqual(beh2["variable_expense_total"], 450.0)
-        self.assertTrue(any("Alimentação" in t["title"] for t in beh2["optimization_tips"]))
+        self.assertTrue(any("Food" in t["title"] for t in beh2["optimization_tips"]))
 
         import datetime
         today = datetime.date.today()
@@ -198,8 +189,8 @@ class TestOinkoinAndAnalytics(unittest.TestCase):
             backend._ledger = OinkoinLedger.empty()
             now = datetime.datetime.now()
             prev_month = (now.replace(day=1) - datetime.timedelta(days=5))
-            backend._ledger.add_record("expense", 200.0, 1, "Supermercado", "Alimentação", datetime_ms=int(prev_month.timestamp() * 1000))
-            backend._ledger.add_record("expense", 350.0, 1, "Supermercado", "Alimentação", datetime_ms=int(now.timestamp() * 1000))
+            backend._ledger.add_record("expense", 200.0, 1, "Supermercado", "Food", datetime_ms=int(prev_month.timestamp() * 1000))
+            backend._ledger.add_record("expense", 350.0, 1, "Supermercado", "Food", datetime_ms=int(now.timestamp() * 1000))
             backend._ledger.add_record("income", 1000.0, 1, "Salário", "Salário", datetime_ms=int(now.timestamp() * 1000))
             backend._recompute_all()
 
@@ -210,7 +201,7 @@ class TestOinkoinAndAnalytics(unittest.TestCase):
             sugs = backend.suggestTitles("super", "expense")
             self.assertEqual(len(sugs), 1)
             self.assertEqual(sugs[0]["title"], "Supermercado")
-            self.assertEqual(sugs[0]["category"], "Alimentação")
+            self.assertEqual(sugs[0]["category"], "Food")
 
             # Heatmap do calendário calcula intensidade
             cal = build_calendar_month(backend._ledger, now.year, now.month)
@@ -238,7 +229,7 @@ class TestOinkoinAndAnalytics(unittest.TestCase):
         now_ms = int(time.time() * 1000)
 
         ledger.add_record("income", 1000.0, 1, "Salário", "Salário", datetime_ms=now_ms)
-        ledger.add_record("expense", 200.0, 1, "Mercado", "Alimentação", datetime_ms=now_ms)
+        ledger.add_record("expense", 200.0, 1, "Mercado", "Food", datetime_ms=now_ms)
         # Gasto alto no VT não deve derrubar a taxa de poupança nem entrar no saldo consolidado
         ledger.add_record("expense", 5000.0, int(w_vt["id"]), "Passagens", "Transporte", datetime_ms=now_ms)
 
@@ -254,11 +245,11 @@ class TestOinkoinAndAnalytics(unittest.TestCase):
     def test_category_classification_direct_on_category(self) -> None:
         ledger = OinkoinLedger.empty()
         ledger.add_category("Telefonia", 0, classification="fixed")
-        ledger.set_category_classification("Alimentação", 0, "variable")
+        ledger.set_category_classification("Food", 0, "variable")
 
         now_ms = int(time.time() * 1000)
         r_tel = ledger.add_record("expense", 100.0, 1, "Plano Celular", "Telefonia", datetime_ms=now_ms)
-        r_food = ledger.add_record("expense", 80.0, 1, "Almoço", "Alimentação", datetime_ms=now_ms)
+        r_food = ledger.add_record("expense", 80.0, 1, "Almoço", "Food", datetime_ms=now_ms)
 
         self.assertEqual(ledger.get_record_classification(r_tel), "fixed")
         self.assertEqual(ledger.get_record_classification(r_food), "variable")

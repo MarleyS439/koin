@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import _isolate  # noqa: F401  (must come before koin imports)
+
 import json
 import os
 import stat

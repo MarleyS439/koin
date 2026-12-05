@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import _isolate  # noqa: F401  (must come before koin imports)
+
 import os
 import tempfile
 import unittest
@@ -145,16 +147,16 @@ class TestSecurityVaultsAndDateTime(unittest.TestCase):
         now = datetime.datetime(2026, 11, 22, 10, 0)
         # 1. Sem registros ainda
         _, body_empty = build_daily_tip({}, "morning", [], total_balance=0.0, records=[], now_dt=now)
-        self.assertIn("primeiro lançamento", body_empty)
+        self.assertIn("first entry", body_empty)
 
         # 2. 4 dias sem registro
         old_ms = int((now - datetime.timedelta(days=4)).timestamp() * 1000)
         _, body_stale = build_daily_tip({}, "morning", [], total_balance=500.0, records=[{"datetime": old_ms}], now_dt=now)
-        self.assertIn("4 dias sem novos registros", body_stale)
+        self.assertIn("No new entries for 4 days", body_stale)
 
         # 3. Noite sem registro hoje -> lembra de anotar antes de encerrar o dia
         _, body_night = build_daily_tip({}, "night", [], total_balance=500.0, records=[{"datetime": old_ms}], now_dt=now)
-        self.assertIn("sem registros", body_night)
+        self.assertIn("No entries for 4 days", body_night)
 
         # 4. Cofre perto da meta (85%) na tarde
         vaults = [{"name": "Viagem", "balance": 850.0, "goal": 1000.0}]

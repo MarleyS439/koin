@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.marleys439.koin</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary=https://github.com/MarleyS439/koin/blob/main/LICENSE</project_license>
+  <name>Koin</name>
+  <summary>Track spending, budgets and forecasts on KDE Plasma</summary>
+  <summary xml:lang="pt-BR">Controle gastos, orçamentos e previsões no KDE Plasma</summary>
+  <developer id="io.github.marleys439">
+    <name>MarleyS439</name>
+  </developer>
+  <description>
+    <p>
+      Koin is a personal finance manager for KDE Plasma. It keeps your wallets, transactions, budgets,
+      scheduled payments and savings vaults on your computer, and shows where the money goes with charts,
+      a monthly calendar and a cash-flow forecast.
+    </p>
+    <p xml:lang="pt-BR">
+      O Koin é um gerenciador de finanças pessoais para o KDE Plasma. Ele guarda carteiras, lançamentos,
+      orçamentos, agendamentos e cofres no seu computador e mostra para onde vai o dinheiro com gráficos,
+      um calendário mensal e uma previsão de fluxo de caixa.
+    </p>
+    <ul>
+      <li>Expenses, income and transfers between wallets, with categories, tags and fixed/variable classification</li>
+      <li xml:lang="pt-BR">Despesas, receitas e transferências entre carteiras, com categorias, etiquetas e classificação fixo/variável</li>
+      <li>Scheduled payments, monthly budgets per category and a financial calendar</li>
+      <li xml:lang="pt-BR">Agendamentos, orçamentos mensais por categoria e calendário financeiro</li>
+      <li>Cash-flow forecast with cautious, expected and favorable scenarios, plus a compound-interest simulator</li>
+      <li xml:lang="pt-BR">Previsão de fluxo de caixa com cenários cauteloso, esperado e favorável, além de simulador de juros compostos</li>
+      <li>CSV, XLSX and PDF reports, and optional analysis by a local Ollama model</li>
+      <li xml:lang="pt-BR">Relatórios em CSV, XLSX e PDF e análise opcional por um modelo Ollama local</li>
+      <li>Imports and exports backups in the Oinkoin file format, plus encrypted Koin backups</li>
+      <li xml:lang="pt-BR">Importa e exporta backups no formato de arquivo do Oinkoin, além de backups criptografados do Koin</li>
+      <li>Optional password lock, privacy mode and passwords stored in KWallet</li>
+      <li xml:lang="pt-BR">Bloqueio por senha opcional, modo privacidade e senhas guardadas no KWallet</li>
+    </ul>
+    <p>Koin is not affiliated with the Oinkoin project; it only reads and writes the same backup format.</p>
+    <p xml:lang="pt-BR">O Koin não é afiliado ao projeto Oinkoin; ele apenas lê e grava o mesmo formato de backup.</p>
+  </description>
+  <launchable type="desktop-id">io.github.marleys439.koin.desktop</launchable>
+  <icon type="stock">io.github.marleys439.koin</icon>
+  <url type="homepage">https://github.com/MarleyS439/koin</url>
+  <url type="bugtracker">https://github.com/MarleyS439/koin/issues</url>
+  <url type="vcs-browser">https://github.com/MarleyS439/koin</url>
+  <categories>
+    <category>Office</category>
+    <category>Finance</category>
+  </categories>
+  <keywords>
+    <keyword>finance</keyword>
+    <keyword>budget</keyword>
+    <keyword>expenses</keyword>
+    <keyword>money</keyword>
+    <keyword>forecast</keyword>
+  </keywords>
+  <provides>
+    <binary>koin</binary>
+  </provides>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Overview with balance, income, expenses and charts</caption>
+      <image>https://raw.githubusercontent.com/MarleyS439/koin/main/docs/screenshots/overview.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Transactions with categories and tags</caption>
+      <image>https://raw.githubusercontent.com/MarleyS439/koin/main/docs/screenshots/transactions.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Cash-flow forecast</caption>
+      <image>https://raw.githubusercontent.com/MarleyS439/koin/main/docs/screenshots/forecast.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Overview in Breeze Dark</caption>
+      <image>https://raw.githubusercontent.com/MarleyS439/koin/main/docs/screenshots/overview-dark.png</image>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.3.0" date="2026-12-05">
+      <description>
+        <p>First public release.</p>
+        <ul>
+          <li>The interface follows the system language: English and Brazilian Portuguese</li>
+          <li>Money, numbers and dates follow the system locale; the currency can be chosen in Settings</li>
+          <li>One-line installer for the current user, with uninstall option</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.0" date="2026-12-05"/>
+  </releases>
+</component>

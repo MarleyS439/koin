@@ -1,4 +1,4 @@
-"""Ponto de entrada da aplicação KDE Plasma Qt6/Kirigami Koin."""
+"""Entry point of Koin, the KDE Plasma (Qt 6 / Kirigami) personal finance app."""
 
 from __future__ import annotations
 
@@ -13,7 +13,9 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
+from . import APP_ID, __version__
 from .backend import KoinkBackend
+from .i18n import install_translators, tr
 
 
 class _ActivityFilter(QObject):
@@ -34,25 +36,39 @@ class _ActivityFilter(QObject):
         return False
 
 
+def _data_file(name: str) -> Path:
+    """Finds a file of the data/ folder, both in the source tree and in an installed copy."""
+    here = Path(__file__).resolve().parent
+    for base in (here / "data", here.parent / "data"):
+        if (base / name).is_file():
+            return base / name
+    return here.parent / "data" / name
+
+
 def main() -> int:
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
     QQuickStyle.setStyle(os.environ["QT_QUICK_CONTROLS_STYLE"])
 
     app = QApplication(sys.argv)
     app.setApplicationName("Koin")
+    app.setApplicationVersion(__version__)
     app.setOrganizationName("MarleyS439")
     app.setOrganizationDomain("marleys439.github.io")
-    app.setDesktopFileName("org.kde.koin")
-    svg_fallback = str(Path(__file__).resolve().parent.parent / "data" / "koin.svg")
-    tray_svg_fallback = str(Path(__file__).resolve().parent.parent / "data" / "koin-symbolic.svg")
-    app_icon = QIcon.fromTheme("koin", QIcon(svg_fallback))
-    tray_icon = QIcon.fromTheme("koin-symbolic", QIcon(tray_svg_fallback))
+    app.setDesktopFileName(APP_ID)
+    install_translators(app)
+    app.setApplicationDisplayName("Koin")
+    svg_fallback = str(_data_file(f"{APP_ID}.svg"))
+    tray_svg_fallback = str(_data_file(f"{APP_ID}-symbolic.svg"))
+    app_icon = QIcon.fromTheme(APP_ID, QIcon(svg_fallback))
+    tray_icon = QIcon.fromTheme(f"{APP_ID}-symbolic", QIcon(tray_svg_fallback))
     app.setWindowIcon(app_icon)
     app.setQuitOnLastWindowClosed(False)
 
     backend = KoinkBackend()
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("backend", backend)
+    icon_source = APP_ID if QIcon.hasThemeIcon(APP_ID) else QUrl.fromLocalFile(svg_fallback).toString()
+    engine.rootContext().setContextProperty("appIconSource", icon_source)
 
     qml_file = Path(__file__).resolve().parent / "qml" / "Main.qml"
     engine.load(QUrl.fromLocalFile(str(qml_file)))
@@ -74,13 +90,13 @@ def main() -> int:
 
     if tray_ok:
         tray = QSystemTrayIcon(tray_icon, app)
-        tray.setToolTip("Koin — Finanças KDE")
+        tray.setToolTip(tr("Koin — personal finance"))
         menu = QMenu()
-        act_open = QAction("Abrir Koin", menu)
+        act_open = QAction(tr("Open Koin"), menu)
         act_open.triggered.connect(show_window)
-        act_backup = QAction("Backup Agora", menu)
+        act_backup = QAction(tr("Back Up Now"), menu)
         act_backup.triggered.connect(backend.runBackupNow)
-        act_quit = QAction("Sair", menu)
+        act_quit = QAction(tr("Quit"), menu)
         act_quit.triggered.connect(app.quit)
         menu.addAction(act_open)
         menu.addAction(act_backup)

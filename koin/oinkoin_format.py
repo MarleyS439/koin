@@ -10,8 +10,17 @@ from pathlib import Path
 from typing import Any
 
 from .fileio import atomic_write_text
+from .i18n import currency_code, local_timezone_name, parse_datetime, tr
 
-DEFAULT_BACKUP_DIR = Path.home() / "Nextcloud" / "Backups" / "Aplicativos" / "Oinkoin"
+
+def _default_backup_dir() -> Path:
+    from PySide6.QtCore import QStandardPaths
+
+    docs = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+    return Path(docs or Path.home()) / "Koin Backups"
+
+
+DEFAULT_BACKUP_DIR = _default_backup_dir()
 
 
 def argb_str_to_hex(argb: str | None, fallback: str = "#3daee9") -> str:
@@ -120,7 +129,7 @@ class OinkoinLedger:
                 "records": [],
                 "categories": [
                     {
-                        "name": "Alimentação",
+                        "name": tr("Food"),
                         "category_type": 0,
                         "last_used": now_ms,
                         "record_count": 0,
@@ -131,7 +140,7 @@ class OinkoinLedger:
                         "icon": 61461,
                     },
                     {
-                        "name": "Salário",
+                        "name": tr("Salary"),
                         "category_type": 1,
                         "last_used": now_ms,
                         "record_count": 0,
@@ -147,7 +156,7 @@ class OinkoinLedger:
                 "wallets": [
                     {
                         "id": 1,
-                        "name": "Carteira Principal",
+                        "name": tr("Main wallet"),
                         "color": "255:61:174:233",
                         "icon": 62805,
                         "icon_emoji": None,
@@ -157,7 +166,7 @@ class OinkoinLedger:
                         "is_default": 1,
                         "is_predefined": 0,
                         "sort_order": 0,
-                        "currency": "BRL",
+                        "currency": currency_code(),
                         "profile_id": 1,
                     }
                 ],
@@ -168,7 +177,7 @@ class OinkoinLedger:
                 "version": "1.16.4",
                 "database_version": "34",
                 "user_currencies": json.dumps(
-                    {"mainCurrency": "BRL", "currencies": [{"isoCode": "BRL", "ratioToMain": 1.0}]}
+                    {"mainCurrency": currency_code(), "currencies": [{"isoCode": currency_code(), "ratioToMain": 1.0}]}
                 ),
                 "preferences": {},
             }
@@ -196,7 +205,7 @@ class OinkoinLedger:
                 schedules.append(
                     ScheduledItem(
                         id=int(pat.get("id", idx)),
-                        title=str(pat.get("title") or pat.get("category_name") or "Recorrência"),
+                        title=str(pat.get("title") or pat.get("category_name") or tr("Recurring")),
                         value=float(pat.get("value", 0.0)),
                         next_datetime_ms=int(pat.get("datetime", int(time.time() * 1000))),
                         wallet_id=int(pat.get("wallet_id", 1)),
@@ -219,7 +228,7 @@ class OinkoinLedger:
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
         if isinstance(data, dict) and "koin_encrypted_backup" in data:
-            raise ValueError("Este backup é criptografado. Informe a senha para descriptografar.")
+            raise ValueError(tr("This backup is encrypted. Enter the password to decrypt it."))
         return cls._from_parsed_dict(data, str(path))
 
     @classmethod
@@ -400,14 +409,14 @@ class OinkoinLedger:
         name: str,
         initial_amount: float = 0.0,
         color_hex: str = "#3daee9",
-        currency: str = "BRL",
+        currency: str = "",
         is_hidden: bool = False,
         exclude_from_reports: bool = False,
     ) -> dict[str, Any]:
         """Cria uma nova carteira compatível com o formato Oinkoin."""
         clean_name = name.strip()
         if not clean_name:
-            raise ValueError("Nome da carteira é obrigatório.")
+            raise ValueError(tr("The wallet name is required."))
         wid = self.next_wallet_id()
         w = {
             "id": wid,
@@ -422,7 +431,7 @@ class OinkoinLedger:
             "is_default": 0,
             "is_predefined": 0,
             "sort_order": len(self.wallets),
-            "currency": (currency or "BRL").strip().upper(),
+            "currency": (currency or currency_code()).strip().upper(),
             "profile_id": 1,
         }
         self.wallets.append(w)
@@ -434,7 +443,7 @@ class OinkoinLedger:
         name: str,
         initial_amount: float = 0.0,
         color_hex: str = "#3daee9",
-        currency: str = "BRL",
+        currency: str = "",
         is_hidden: bool = False,
         is_archived: bool = False,
         exclude_from_reports: bool = False,
@@ -442,14 +451,14 @@ class OinkoinLedger:
         """Atualiza dados de uma carteira existente."""
         clean_name = name.strip()
         if not clean_name:
-            raise ValueError("Nome da carteira é obrigatório.")
+            raise ValueError(tr("The wallet name is required."))
         target = next((w for w in self.wallets if int(w.get("id", -1)) == int(wallet_id)), None)
         if target is None:
             return False
         target["name"] = clean_name
         target["initial_amount"] = float(initial_amount)
         target["color"] = hex_to_argb_str(color_hex)
-        target["currency"] = (currency or "BRL").strip().upper()
+        target["currency"] = (currency or currency_code()).strip().upper()
         target["is_hidden"] = 1 if is_hidden else 0
         target["is_archived"] = 1 if is_archived else 0
         target["exclude_from_reports"] = 1 if exclude_from_reports else 0
@@ -479,7 +488,7 @@ class OinkoinLedger:
     ) -> dict[str, Any]:
         clean = name.strip()
         if not clean:
-            raise ValueError("Nome do cofre é obrigatório.")
+            raise ValueError(tr("The vault name is required."))
         init_amt = max(0.0, float(initial_amount))
         goal_amt = max(0.0, float(goal))
         now_ms = int(time.time() * 1000)
@@ -491,7 +500,7 @@ class OinkoinLedger:
                 "amount": round(init_amt, 2),
                 "wallet_id": None,
                 "datetime": now_ms,
-                "note": "Saldo inicial do cofre",
+                "note": tr("Initial vault balance"),
             })
         vault = {
             "id": self.next_vault_id(),
@@ -516,7 +525,7 @@ class OinkoinLedger:
     ) -> bool:
         clean = name.strip()
         if not clean:
-            raise ValueError("Nome do cofre é obrigatório.")
+            raise ValueError(tr("The vault name is required."))
         target = next((v for v in self.vaults if int(v.get("id", -1)) == int(vault_id)), None)
         if target is None:
             return False
@@ -543,24 +552,24 @@ class OinkoinLedger:
     ) -> dict[str, Any]:
         amt = round(abs(float(amount)), 2)
         if amt <= 0:
-            raise ValueError("Valor deve ser maior que zero.")
+            raise ValueError(tr("The amount must be greater than zero."))
         target = next((v for v in self.vaults if int(v.get("id", -1)) == int(vault_id)), None)
         if target is None:
-            raise ValueError("Cofre não encontrado.")
+            raise ValueError(tr("Vault not found."))
 
         ts = int(datetime_ms if datetime_ms is not None else time.time() * 1000)
         cur_bal = float(target.get("balance") or 0.0)
         if kind == "withdraw":
             if amt > cur_bal + 1e-6:
-                raise ValueError("Saldo insuficiente no cofre para este resgate.")
+                raise ValueError(tr("The vault balance is too low for this withdrawal."))
             target["balance"] = round(cur_bal - amt, 2)
             if wallet_id is not None and int(wallet_id) >= 0:
                 self.add_record(
                     kind="income",
                     amount=amt,
                     wallet_id=int(wallet_id),
-                    title=f"Resgate do cofre: {target['name']}",
-                    category_name="Cofre",
+                    title=tr("Withdrawal from vault: {name}", name=target["name"]),
+                    category_name=tr("Vault"),
                     datetime_ms=ts,
                     description=note.strip(),
                 )
@@ -571,13 +580,13 @@ class OinkoinLedger:
                     kind="expense",
                     amount=amt,
                     wallet_id=int(wallet_id),
-                    title=f"Depósito no cofre: {target['name']}",
-                    category_name="Cofre",
+                    title=tr("Deposit to vault: {name}", name=target["name"]),
+                    category_name=tr("Vault"),
                     datetime_ms=ts,
                     description=note.strip(),
                 )
         else:
-            raise ValueError("Operação inválida para cofre.")
+            raise ValueError(tr("Invalid vault operation."))
 
         hist = target.setdefault("history", [])
         next_hid = (max((int(h.get("id") or 0) for h in hist), default=0) + 1)
@@ -602,21 +611,22 @@ class OinkoinLedger:
         datetime_ms: int | None = None,
         description: str = "",
         tags: list[str] | None = None,
-        timezone_name: str = "America/Sao_Paulo",
+        timezone_name: str = "",
     ) -> dict[str, Any]:
         """Adiciona despesa, receita ou transferência no formato exato do Oinkoin."""
         amt = round(abs(float(amount)), 2)
         if amt <= 0:
-            raise ValueError("Valor deve ser maior que zero.")
+            raise ValueError(tr("The amount must be greater than zero."))
         ts = int(datetime_ms if datetime_ms is not None else time.time() * 1000)
         rid = self.next_record_id()
+        timezone_name = timezone_name or local_timezone_name()
 
         wmap = self.wallet_map()
         profile_id = int(wmap.get(wallet_id, {}).get("profile_id") or 1)
 
         if kind == "transfer":
             if transfer_wallet_id is None or transfer_wallet_id == wallet_id:
-                raise ValueError("Transferência exige carteira de destino diferente da origem.")
+                raise ValueError(tr("A transfer needs a destination wallet different from the source."))
             rec = {
                 "id": rid,
                 "title": title or None,
@@ -641,7 +651,7 @@ class OinkoinLedger:
                 "value": amt,
                 "datetime": ts,
                 "timezone": timezone_name,
-                "category_name": category_name or "Salário",
+                "category_name": category_name or tr("Salary"),
                 "category_type": 1,
                 "description": description,
                 "recurrence_id": None,
@@ -659,7 +669,7 @@ class OinkoinLedger:
                 "value": -amt,
                 "datetime": ts,
                 "timezone": timezone_name,
-                "category_name": category_name or "Outros",
+                "category_name": category_name or tr("Other"),
                 "category_type": 0,
                 "description": description,
                 "recurrence_id": None,
@@ -716,7 +726,7 @@ class OinkoinLedger:
     def add_tag(self, tag_name: str) -> str:
         clean = tag_name.strip().lstrip("#")
         if not clean:
-            raise ValueError("Nome da etiqueta não pode ser vazio.")
+            raise ValueError(tr("The tag name cannot be empty."))
         tags = self.raw.setdefault("koin_tags", [])
         if clean not in tags:
             tags.append(clean)
@@ -751,10 +761,10 @@ class OinkoinLedger:
     def set_budget(self, category_name: str, monthly_limit: float) -> None:
         cat = category_name.strip()
         if not cat:
-            raise ValueError("Selecione uma categoria.")
+            raise ValueError(tr("Select a category."))
         lim = float(monthly_limit)
         if lim <= 0:
-            raise ValueError("Limite mensal deve ser maior que zero.")
+            raise ValueError(tr("The monthly limit must be greater than zero."))
         for b in self.budgets:
             if str(b.get("category_name") or "").lower() == cat.lower():
                 b["category_name"] = cat
@@ -818,11 +828,11 @@ class OinkoinLedger:
     ) -> dict[str, Any]:
         clean = name.strip()
         if not clean:
-            raise ValueError("Nome da categoria é obrigatório.")
+            raise ValueError(tr("The category name is required."))
         ctype = 1 if int(category_type) == 1 else 0
         for c in self.categories:
             if str(c.get("name") or "").strip().lower() == clean.lower() and c.get("category_type") == ctype:
-                raise ValueError("Já existe uma categoria com esse nome neste tipo.")
+                raise ValueError(tr("A category with this name already exists for this type."))
         cls = classification if classification in ("fixed", "variable", "unset") else "unset"
         cat = {
             "name": clean,
@@ -897,14 +907,14 @@ class OinkoinLedger:
         rid = int(record_id)
         amt = round(abs(float(amount)), 2)
         if amt <= 0:
-            raise ValueError("Valor deve ser maior que zero.")
+            raise ValueError(tr("The amount must be greater than zero."))
         target = next((r for r in self.records if int(r.get("id", -1)) == rid), None)
         if target is None:
             return False
 
         if kind == "transfer":
             if transfer_wallet_id is None or transfer_wallet_id == wallet_id:
-                raise ValueError("Transferência exige carteira de destino diferente da origem.")
+                raise ValueError(tr("A transfer needs a destination wallet different from the source."))
             target["title"] = title or None
             target["value"] = -amt
             target["category_name"] = None
@@ -915,7 +925,7 @@ class OinkoinLedger:
         elif kind == "income":
             target["title"] = title
             target["value"] = amt
-            target["category_name"] = category_name or "Salário"
+            target["category_name"] = category_name or tr("Salary")
             target["category_type"] = 1
             target["wallet_id"] = int(wallet_id)
             target["transfer_wallet_id"] = None
@@ -923,7 +933,7 @@ class OinkoinLedger:
         else:
             target["title"] = title
             target["value"] = -amt
-            target["category_name"] = category_name or "Outros"
+            target["category_name"] = category_name or tr("Other")
             target["category_type"] = 0
             target["wallet_id"] = int(wallet_id)
             target["transfer_wallet_id"] = None
@@ -943,9 +953,11 @@ class OinkoinLedger:
 
 
 def _parse_money(raw: str) -> float:
-    s = raw.strip().replace("R$", "").replace(" ", "")
+    s = raw.strip().replace(" ", "").replace("\u00a0", "")
+    for sym in ("R$", "US$", "$", "€", "£"):
+        s = s.replace(sym, "")
     if not s:
-        raise ValueError("Valor vazio")
+        raise ValueError(tr("Empty amount"))
     neg = False
     if s.startswith("(") and s.endswith(")"):
         neg = True
@@ -962,17 +974,11 @@ def _parse_money(raw: str) -> float:
 
 
 def _parse_csv_datetime_ms(raw: str) -> int:
-    import datetime as _dt
-
     s = raw.strip()
     if not s:
         return int(time.time() * 1000)
-    for fmt in ("%d/%m/%Y %H:%M", "%d/%m/%Y", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
-        try:
-            return int(_dt.datetime.strptime(s, fmt).timestamp() * 1000)
-        except ValueError:
-            continue
-    return int(time.time() * 1000)
+    parsed = parse_datetime(s)
+    return int(parsed.timestamp() * 1000) if parsed else int(time.time() * 1000)
 
 
 def parse_csv_transactions(csv_text: str) -> list[dict[str, Any]]:
@@ -995,9 +1001,10 @@ def parse_csv_transactions(csv_text: str) -> list[dict[str, Any]]:
 
     header_tokens = {c.strip().lower() for c in rows[0]}
     known_headers = {
-        "data", "date", "titulo", "title", "descricao", "description", "historico",
+        "data", "date", "titulo", "título", "title", "descricao", "descrição", "description", "historico",
+        "histórico", "kind",
         "valor", "value", "amount", "tipo", "type", "categoria", "category",
-        "carteira", "wallet", "destino", "transfer_wallet", "tags",
+        "carteira", "wallet", "destino", "destination", "transfer_wallet", "tags", "etiquetas",
     }
     has_header = len(header_tokens & known_headers) >= 2
     col_map: dict[str, int] = {}
@@ -1021,13 +1028,13 @@ def parse_csv_transactions(csv_text: str) -> list[dict[str, Any]]:
             continue
         if has_header:
             date_raw = _pick(row, ("data", "date"))
-            title_raw = _pick(row, ("titulo", "title", "descricao", "description", "historico"))
+            title_raw = _pick(row, ("titulo", "título", "title", "descricao", "descrição", "description", "historico", "histórico"))
             val_raw = _pick(row, ("valor", "value", "amount"))
-            kind_raw = _pick(row, ("tipo", "type")).lower()
+            kind_raw = _pick(row, ("tipo", "type", "kind")).lower()
             cat_raw = _pick(row, ("categoria", "category"))
             wallet_raw = _pick(row, ("carteira", "wallet"))
-            dest_raw = _pick(row, ("destino", "transfer_wallet"))
-            tags_raw = _pick(row, ("tags",))
+            dest_raw = _pick(row, ("destino", "destination", "transfer_wallet"))
+            tags_raw = _pick(row, ("tags", "etiquetas"))
         else:
             # Sem cabeçalho: aceita [data, titulo, valor, (tipo?), (categoria?)] ou [titulo, valor]
             if len(row) == 2:
@@ -1035,7 +1042,7 @@ def parse_csv_transactions(csv_text: str) -> list[dict[str, Any]]:
                 kind_raw, cat_raw, wallet_raw, dest_raw, tags_raw = "", "", "", "", ""
             else:
                 date_raw = row[0].strip()
-                title_raw = row[1].strip() if len(row) > 1 else "Lançamento CSV"
+                title_raw = row[1].strip() if len(row) > 1 else tr("CSV entry")
                 val_raw = row[2].strip() if len(row) > 2 else "0"
                 kind_raw = row[3].strip().lower() if len(row) > 3 else ""
                 cat_raw = row[4].strip() if len(row) > 4 else ""
@@ -1063,7 +1070,7 @@ def parse_csv_transactions(csv_text: str) -> list[dict[str, Any]]:
             {
                 "kind": kind,
                 "amount": abs(num),
-                "title": title_raw or ("Transferência CSV" if kind == "transfer" else "Lançamento CSV"),
+                "title": title_raw or (tr("CSV transfer") if kind == "transfer" else tr("CSV entry")),
                 "category_name": cat_raw or None,
                 "datetime_ms": _parse_csv_datetime_ms(date_raw),
                 "wallet_name": wallet_raw,
