@@ -39,7 +39,7 @@
   </description>
   <launchable type="desktop-id">io.github.marleys439.koin.desktop</launchable>
   <icon type="stock">io.github.marleys439.koin</icon>
-  <url type="homepage">https://github.com/MarleyS439/koin</url>
+  <url type="homepage">https://marleys439.github.io/koin/</url>
   <url type="bugtracker">https://github.com/MarleyS439/koin/issues</url>
   <url type="vcs-browser">https://github.com/MarleyS439/koin</url>
   <categories>

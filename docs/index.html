@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="auto" data-lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Koin — Personal finance for KDE Plasma</title>
+  <meta name="description" content="Koin is a personal finance manager for KDE Plasma 6. Wallets, transactions, budgets, scheduled payments, savings vaults and a cash-flow forecast, kept in a local file on your computer. No account, no cloud." />
+  <link rel="canonical" href="https://marleys439.github.io/koin/" />
+  <meta name="theme-color" content="#1d99f3" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1b1e20" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Koin" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="pt_BR" />
+  <meta property="og:url" content="https://marleys439.github.io/koin/" />
+  <meta property="og:title" content="Koin — Personal finance for KDE Plasma" />
+  <meta property="og:description" content="Track spending, budgets and forecasts on KDE Plasma. Charts, a monthly calendar, a cash-flow forecast and encrypted backups, with your data kept on your computer." />
+  <meta property="og:image" content="https://marleys439.github.io/koin/screenshots/overview.png" />
+  <meta property="og:image:width" content="1152" />
+  <meta property="og:image:height" content="720" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Koin — Personal finance for KDE Plasma" />
+  <meta name="twitter:description" content="Track spending, budgets and forecasts on KDE Plasma, with your data kept on your computer." />
+  <meta name="twitter:image" content="https://marleys439.github.io/koin/screenshots/overview.png" />
+
+  <link rel="icon" type="image/svg+xml" href="assets/koin.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Plasma Top Panel -->
+  <header class="plasma-panel" role="banner">
+    <div class="container panel-inner">
+      <a href="#top" class="brand" aria-label="Koin home">
+        <img src="assets/koin.svg" alt="Koin" width="28" height="28" class="brand-icon" />
+        <span class="brand-name">Koin</span>
+        <span class="badge-plasma" data-i18n="panelBadge">KDE Plasma 6</span>
+      </a>
+
+      <nav class="panel-nav" aria-label="Primary navigation">
+        <a href="#features" data-i18n="navFeatures">Features</a>
+        <a href="#privacy" data-i18n="navPrivacy">Privacy</a>
+        <a href="#screens" data-i18n="navScreens">Screens</a>
+        <a href="#install" data-i18n="navInstall">Install</a>
+        <a href="https://marleys439.github.io/" data-i18n="navApps">More apps</a>
+      </nav>
+
+      <div class="panel-actions">
+        <button id="langToggle" type="button" class="breeze-toolbtn" title="Switch language / Trocar idioma" aria-label="Switch language">
+          <span class="toolbtn-label" id="langLabel">PT</span>
+        </button>
+        <button id="themeToggle" type="button" class="breeze-toolbtn" title="Toggle Breeze Light/Dark" aria-label="Toggle Breeze Light/Dark">
+          <svg id="themeIconSun" class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          <svg id="themeIconMoon" class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+          </svg>
+          <span class="toolbtn-label" id="themeLabel">Dark</span>
+        </button>
+        <a href="https://github.com/MarleyS439/koin" target="_blank" rel="noopener noreferrer" class="breeze-btn breeze-btn-ghost">
+          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="hero-kicker">
+            <img src="assets/koin-symbolic.svg" alt="" width="16" height="16" class="symbolic-tint" />
+            <span data-i18n="heroKicker">Personal finance for KDE Plasma · kept on your computer</span>
+          </div>
+          <h1 data-i18n="heroTitle">See where your money goes, without handing your data to anyone</h1>
+          <p class="hero-lead" data-i18n="heroLead">
+            Koin keeps your wallets, transactions, budgets, scheduled payments and savings vaults in a local file, and shows where the money goes with charts, a monthly calendar and a cash-flow forecast. No account, no telemetry and no cloud service.
+          </p>
+
+          <div class="hero-cta">
+            <a href="#install" class="breeze-btn breeze-btn-primary">
+              <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span data-i18n="ctaInstall">Install</span>
+            </a>
+            <a href="https://github.com/MarleyS439/koin" target="_blank" rel="noopener noreferrer" class="breeze-btn breeze-btn-secondary">
+              <span data-i18n="ctaSource">Source code</span>
+            </a>
+          </div>
+
+          <ul class="tech-chips" aria-label="Highlights">
+            <li class="chip"><span class="dot dot-blue"></span> Python · PySide6 · Kirigami</li>
+            <li class="chip"><span class="dot dot-green"></span> <span data-i18n="chipLocal">No account, no cloud</span></li>
+            <li class="chip"><span class="dot dot-purple"></span> <span data-i18n="chipLang">English &amp; Português (Brasil)</span></li>
+            <li class="chip"><span class="dot dot-orange"></span> <span data-i18n="chipOinkoin">Reads Oinkoin backups</span></li>
+          </ul>
+        </div>
+
+        <!-- Breeze Window Frame -->
+        <div class="breeze-window" role="region" aria-label="Koin preview">
+          <div class="breeze-titlebar">
+            <div class="titlebar-left">
+              <img src="assets/koin.svg" alt="" width="18" height="18" />
+              <span class="titlebar-text">Koin</span>
+            </div>
+            <div class="titlebar-tabs" role="tablist" aria-label="App screens">
+              <button type="button" role="tab" aria-selected="true" class="win-tab active" data-screen="overview" data-i18n="tabOverview">Summary</button>
+              <button type="button" role="tab" aria-selected="false" class="win-tab" data-screen="transactions" data-i18n="tabTransactions">Transactions</button>
+              <button type="button" role="tab" aria-selected="false" class="win-tab" data-screen="forecast" data-i18n="tabForecast">Forecasts</button>
+              <button type="button" role="tab" aria-selected="false" class="win-tab" data-screen="budgets" data-i18n="tabBudgets">Budgets</button>
+            </div>
+            <div class="titlebar-buttons" aria-hidden="true">
+              <span class="win-ctl win-min"></span>
+              <span class="win-ctl win-max"></span>
+              <span class="win-ctl win-close"></span>
+            </div>
+          </div>
+
+          <div class="breeze-viewport">
+            <button type="button" class="viewport-zoom" title="Enlarge screenshot" aria-label="Enlarge screenshot">
+              <img id="previewImage" data-shot="overview" src="screenshots/overview.png" width="1152" height="720" alt="Koin summary with total balance, income, expenses, wallets and the monthly flow" />
+              <span class="zoom-pill" data-i18n="zoomHint">Click to enlarge</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features Section -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-eyebrow" data-i18n="featEyebrow">What it does</span>
+          <h2 data-i18n="featTitle">Everyday money tracking, with the numbers worked out for you</h2>
+          <p data-i18n="featSub">
+            Record what comes in and goes out, plan what is coming, and let Koin show the patterns. Money, numbers and dates use your system locale, and the currency can be changed in Settings.
+          </p>
+        </div>
+
+        <div class="cards-grid">
+          <article class="breeze-card accent-blue">
+            <div class="card-header">
+              <span class="card-icon icon-blue" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 012-2h11v4M4 7v10a2 2 0 002 2h13a1 1 0 001-1V10a1 1 0 00-1-1H6a2 2 0 01-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="16" cy="14" r="1.3" fill="currentColor"/></svg>
+              </span>
+              <h3 data-i18n="f1Title">Transactions &amp; Wallets</h3>
+            </div>
+            <p data-i18n="f1Desc">
+              Expenses, income and transfers between wallets, with tags, descriptions, title suggestions and quick import by pasting CSV lines. Wallets can be hidden, archived or left out of the totals, and each has its own statement.
+            </p>
+          </article>
+
+          <article class="breeze-card accent-purple">
+            <div class="card-header">
+              <span class="card-icon icon-purple" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M3 12V4a1 1 0 011-1h8l9 9-9 9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/></svg>
+              </span>
+              <h3 data-i18n="f2Title">Fixed &amp; Variable Categories</h3>
+            </div>
+            <p data-i18n="f2Desc">
+              Mark every category as Fixed or Variable. Savings tips only ever suggest cutting variable spending.
+            </p>
+          </article>
+
+          <article class="breeze-card accent-orange">
+            <div class="card-header">
+              <span class="card-icon icon-orange" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 10h18M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+              </span>
+              <h3 data-i18n="f3Title">Scheduled Payments &amp; Budgets</h3>
+            </div>
+            <p data-i18n="f3Desc">
+              One-off or recurring payments (weekly, every two weeks, monthly, yearly), a monthly calendar with a spending heat map and daily summary, and monthly limits per category with progress bars.
+            </p>
+          </article>
+
+          <article class="breeze-card accent-green">
+            <div class="card-header">
+              <span class="card-icon icon-green" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8.5V7M15.5 12H17M7 20v1.5M17 20v1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+              </span>
+              <h3 data-i18n="f4Title">Savings Vaults</h3>
+            </div>
+            <p data-i18n="f4Desc">
+              Savings pots with an optional goal, kept out of the account totals. Deposits and withdrawals can move money from or to a wallet.
+            </p>
+          </article>
+
+          <article class="breeze-card accent-teal">
+            <div class="card-header">
+              <span class="card-icon icon-teal" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M3 3v18h18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 15l4-4 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 14l6-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="2 2.5"/></svg>
+              </span>
+              <h3 data-i18n="f5Title">Forecasts &amp; Investments</h3>
+            </div>
+            <p data-i18n="f5Desc">
+              A cash-flow projection for 30 to 365 days, from your recent average with weekday seasonality plus scheduled payments, in cautious, expected and favorable scenarios. And a compound-interest simulator that accounts for inflation.
+            </p>
+          </article>
+
+          <article class="breeze-card accent-indigo">
+            <div class="card-header">
+              <span class="card-icon icon-indigo" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M5 20V12M10 20V6M15 20v-9M20 20V4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+              </span>
+              <h3 data-i18n="f6Title">Behavior &amp; Insights</h3>
+            </div>
+            <p data-i18n="f6Desc">
+              Savings rate, daily burn rate, top categories, weekday pattern, recurring and unusual expenses, and savings tips. Optionally, a local Ollama model writes a short analysis.
+            </p>
+          </article>
+
+          <article class="breeze-card accent-blue">
+            <div class="card-header">
+              <span class="card-icon icon-blue" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8zM14 3v5h5M9 13h6M9 17h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <h3 data-i18n="f7Title">Reports</h3>
+            </div>
+            <p data-i18n="f7Desc">
+              CSV, spreadsheet (.xlsx) and a multi-page PDF with charts, for the period and wallet you pick.
+            </p>
+          </article>
+
+          <article class="breeze-card accent-purple">
+            <div class="card-header">
+              <span class="card-icon icon-purple" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <h3 data-i18n="f8Title">Encrypted Backups</h3>
+            </div>
+            <p data-i18n="f8Desc">
+              Native and encrypted Koin backups (AES-256-GCM, key derived from your password with scrypt), plus import and export in the Oinkoin backup format. Automatic backups on your schedule keep the 30 most recent.
+            </p>
+          </article>
+
+          <article class="breeze-card accent-orange">
+            <div class="card-header">
+              <span class="card-icon icon-orange" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 21h8M12 17v4M3 13h18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+              </span>
+              <h3 data-i18n="f9Title">At Home on Plasma</h3>
+            </div>
+            <p data-i18n="f9Desc">
+              Breeze icons and colors, desktop notifications with daily tips and payments due, an optional system-tray icon, and passwords kept in KWallet.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Privacy Section -->
+    <section id="privacy" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-eyebrow" data-i18n="privEyebrow">Privacy &amp; safety</span>
+          <h2 data-i18n="privTitle">Your finances stay on your computer</h2>
+          <p data-i18n="privSub">Koin has no account, no telemetry and no cloud service. The only network connections are the optional ones you set up yourself.</p>
+        </div>
+
+        <div class="pillars-grid">
+          <div class="pillar-card">
+            <h3 data-i18n="p1Title">Everything Stays Local</h3>
+            <p data-i18n-html="p1Desc">Your ledger, settings and safety copies live in <code>~/.local/share/koink/</code>, with private permissions (folder 700, files 600).</p>
+          </div>
+          <div class="pillar-card">
+            <h3 data-i18n="p2Title">Data That Survives a Crash</h3>
+            <p data-i18n="p2Desc">Atomic writes mean a crash or power cut never leaves a half-written file. A safety copy is made before every import, and if the ledger cannot be read, Koin recovers it from the latest backup.</p>
+          </div>
+          <div class="pillar-card">
+            <h3 data-i18n="p3Title">Privacy Mode &amp; Lock</h3>
+            <p data-i18n="p3Desc">Privacy mode hides every amount. An optional password lock (stored only as a scrypt hash) locks automatically when the window goes to the tray or after a period without use, and waits longer after each wrong attempt.</p>
+          </div>
+          <div class="pillar-card">
+            <h3 data-i18n="p4Title">Passwords in KWallet</h3>
+            <p data-i18n-html="p4Desc">The SMTP password and the password for encrypted automatic backups are stored in KWallet through <code>secret-tool</code>. Without a password vault, Koin warns you and keeps them in a file only you can read.</p>
+          </div>
+          <div class="pillar-card">
+            <h3 data-i18n="p5Title">Ollama, Only If You Ask</h3>
+            <p data-i18n-html="p5Desc">The AI analysis runs only when you press <em>Analyze with Ollama</em>, and only with the local server at <code>127.0.0.1:11434</code>. It receives summary figures, not your transactions.</p>
+          </div>
+          <div class="pillar-card">
+            <h3 data-i18n="p6Title">Recovery You Control</h3>
+            <p data-i18n="p6Desc">Forgot the lock password? Use a one-time reset file, or a six-digit code (valid for 15 minutes) sent through your own SMTP server. Nothing else connects to the network.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- More Screens Section -->
+    <section id="screens" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-eyebrow" data-i18n="scrEyebrow">More screens</span>
+          <h2 data-i18n="scrTitle">A closer look</h2>
+          <p data-i18n="scrSub">Click any screenshot to enlarge it. They follow the light or dark theme you pick at the top, and use made-up sample data.</p>
+        </div>
+
+        <div class="screens-grid">
+          <figure class="screen-figure">
+            <div class="breeze-window">
+              <div class="breeze-titlebar">
+                <div class="titlebar-left"><img src="assets/koin.svg" alt="" width="16" height="16" /><span class="titlebar-text" data-i18n="winWallets">Koin — Wallets</span></div>
+                <div class="titlebar-buttons" aria-hidden="true"><span class="win-ctl"></span><span class="win-ctl"></span><span class="win-ctl win-close"></span></div>
+              </div>
+              <div class="breeze-viewport">
+                <button type="button" class="viewport-zoom" title="Enlarge screenshot" aria-label="Enlarge screenshot">
+                  <img data-shot="wallets" src="screenshots/wallets.png" width="1152" height="720" loading="lazy" alt="Wallets and accounts with balances and statements" />
+                  <span class="zoom-pill" data-i18n="zoomHint">Click to enlarge</span>
+                </button>
+              </div>
+            </div>
+            <figcaption><strong data-i18n="s1Title">Wallets</strong><span data-i18n="s1Desc">Every account with its balance, initial amount and its own statement.</span></figcaption>
+          </figure>
+
+          <figure class="screen-figure">
+            <div class="breeze-window">
+              <div class="breeze-titlebar">
+                <div class="titlebar-left"><img src="assets/koin.svg" alt="" width="16" height="16" /><span class="titlebar-text" data-i18n="winCalendar">Koin — Calendar</span></div>
+                <div class="titlebar-buttons" aria-hidden="true"><span class="win-ctl"></span><span class="win-ctl"></span><span class="win-ctl win-close"></span></div>
+              </div>
+              <div class="breeze-viewport">
+                <button type="button" class="viewport-zoom" title="Enlarge screenshot" aria-label="Enlarge screenshot">
+                  <img data-shot="calendar" src="screenshots/calendar.png" width="1152" height="720" loading="lazy" alt="Financial calendar with a spending heat map and a daily summary" />
+                  <span class="zoom-pill" data-i18n="zoomHint">Click to enlarge</span>
+                </button>
+              </div>
+            </div>
+            <figcaption><strong data-i18n="s2Title">Calendar</strong><span data-i18n="s2Desc">A spending heat map for the month; click a day to see its summary and transactions.</span></figcaption>
+          </figure>
+
+          <figure class="screen-figure">
+            <div class="breeze-window">
+              <div class="breeze-titlebar">
+                <div class="titlebar-left"><img src="assets/koin.svg" alt="" width="16" height="16" /><span class="titlebar-text" data-i18n="winInsights">Koin — Behavior &amp; AI</span></div>
+                <div class="titlebar-buttons" aria-hidden="true"><span class="win-ctl"></span><span class="win-ctl"></span><span class="win-ctl win-close"></span></div>
+              </div>
+              <div class="breeze-viewport">
+                <button type="button" class="viewport-zoom" title="Enlarge screenshot" aria-label="Enlarge screenshot">
+                  <img data-shot="insights" src="screenshots/insights.png" width="1152" height="720" loading="lazy" alt="Behavior page with savings rate, spending patterns and savings tips" />
+                  <span class="zoom-pill" data-i18n="zoomHint">Click to enlarge</span>
+                </button>
+              </div>
+            </div>
+            <figcaption><strong data-i18n="s3Title">Behavior &amp; AI</strong><span data-i18n="s3Desc">Savings rate, spending patterns, unusual expenses and tips that only touch variable spending.</span></figcaption>
+          </figure>
+
+          <figure class="screen-figure">
+            <div class="breeze-window">
+              <div class="breeze-titlebar">
+                <div class="titlebar-left"><img src="assets/koin.svg" alt="" width="16" height="16" /><span class="titlebar-text" data-i18n="winSettings">Koin — Settings</span></div>
+                <div class="titlebar-buttons" aria-hidden="true"><span class="win-ctl"></span><span class="win-ctl"></span><span class="win-ctl win-close"></span></div>
+              </div>
+              <div class="breeze-viewport">
+                <button type="button" class="viewport-zoom" title="Enlarge screenshot" aria-label="Enlarge screenshot">
+                  <img data-shot="settings" src="screenshots/settings.png" width="1152" height="720" loading="lazy" alt="Settings with currency, automatic backups and the password lock" />
+                  <span class="zoom-pill" data-i18n="zoomHint">Click to enlarge</span>
+                </button>
+              </div>
+            </div>
+            <figcaption><strong data-i18n="s4Title">Settings</strong><span data-i18n="s4Desc">Currency, automatic backups and their folder, notifications, the tray icon and the password lock.</span></figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- Compatibility Section -->
+    <section id="compatibility" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-eyebrow" data-i18n="compatEyebrow">Requirements</span>
+          <h2 data-i18n="compatTitle">Made for KDE Plasma 6</h2>
+        </div>
+
+        <div class="compat-table-wrap">
+          <table class="compat-table">
+            <thead>
+              <tr>
+                <th data-i18n="cColComponent">Requirement</th>
+                <th data-i18n="cColDetails">Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong data-i18n="cRowDeskLabel">Desktop</strong></td>
+                <td data-i18n="cRowDeskVal">KDE Plasma 6, or another desktop with KDE Frameworks 6.</td>
+              </tr>
+              <tr>
+                <td><strong data-i18n="cRowRunLabel">Needed</strong></td>
+                <td data-i18n-html="cRowRunVal">Python 3.11+, PySide6 6.6+, Kirigami, Qt Quick Controls/Dialogs and the Python <code>cryptography</code> package.</td>
+              </tr>
+              <tr>
+                <td><strong data-i18n="cRowRecLabel">Recommended</strong></td>
+                <td data-i18n-html="cRowRecVal"><code>qqc2-desktop-style</code> (native Plasma look), <code>secret-tool</code> (libsecret, to keep passwords in KWallet) and <code>notify-send</code> (libnotify).</td>
+              </tr>
+              <tr>
+                <td><strong data-i18n="cRowDistroLabel">Distributions</strong></td>
+                <td data-i18n="cRowDistroVal">The installer knows the package names for Arch Linux, Debian/Ubuntu, Fedora and openSUSE (and their derivatives) and prints the exact command if something is missing.</td>
+              </tr>
+              <tr>
+                <td><strong data-i18n="cRowLangLabel">Language</strong></td>
+                <td data-i18n="cRowLangVal">The interface follows the system language: English or Brazilian Portuguese. Money, numbers and dates use the system locale.</td>
+              </tr>
+              <tr>
+                <td><strong data-i18n="cRowOinkLabel">Oinkoin</strong></td>
+                <td data-i18n="cRowOinkVal">Koin reads and writes the backup format of Oinkoin, a third-party mobile app. It is not affiliated with the Oinkoin project.</td>
+              </tr>
+              <tr>
+                <td><strong data-i18n="cRowLicLabel">License</strong></td>
+                <td data-i18n-html="cRowLicVal">Proprietary, free to download and use, by anyone and on any number of computers. Redistributing, selling or modifying it needs written permission. See the <a href="https://github.com/MarleyS439/koin/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">LICENSE</a>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Install Section -->
+    <section id="install" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-eyebrow" data-i18n="instEyebrow">Install</span>
+          <h2 data-i18n="instTitle">One command, no root</h2>
+          <p data-i18n-html="instSub">
+            The installer shows what it is going to do and asks first. It copies Koin to <code>~/.local/lib/koin</code> and adds the <code>koin</code> launcher, the menu entry and the icon. It never uses sudo. Run it again to update.
+          </p>
+        </div>
+
+        <div class="install-box">
+          <div class="install-tabs" role="tablist" aria-label="Install methods">
+            <button type="button" role="tab" aria-selected="true" class="inst-tab active" data-install="script" data-i18n="tabScript">Install script</button>
+            <button type="button" role="tab" aria-selected="false" class="inst-tab" data-install="options" data-i18n="tabOptions">Options &amp; uninstall</button>
+            <button type="button" role="tab" aria-selected="false" class="inst-tab" data-install="packages" data-i18n="tabPackages">System packages</button>
+            <button type="button" role="tab" aria-selected="false" class="inst-tab" data-install="source" data-i18n="tabSource">From source</button>
+          </div>
+
+          <div class="install-pane active" id="pane-script">
+            <div class="pane-head">
+              <div>
+                <h3 data-i18n="scriptTitle">Install with curl</h3>
+                <p data-i18n="scriptNote">Run it as your normal user. If a system package is missing, it prints the command for your distribution and stops.</p>
+              </div>
+              <a href="https://github.com/MarleyS439/koin/blob/main/install.sh" target="_blank" rel="noopener noreferrer" class="breeze-btn breeze-btn-secondary" data-i18n="btnReadScript">Read the script</a>
+            </div>
+            <div class="code-wrap">
+              <pre><code id="cmd-script">curl -fsSL https://raw.githubusercontent.com/MarleyS439/koin/main/install.sh | bash</code></pre>
+              <button type="button" class="copy-btn" data-copy="cmd-script" data-i18n="btnCopy">Copy</button>
+            </div>
+          </div>
+
+          <div class="install-pane" id="pane-options">
+            <div class="pane-head">
+              <div>
+                <h3 data-i18n="optTitle">Installer options</h3>
+                <p data-i18n="optNote">Options go after bash -s --. Your financial data is kept unless you ask for --purge.</p>
+              </div>
+            </div>
+            <div class="compat-table-wrap" style="margin-bottom: 16px;">
+              <table class="compat-table opts-table">
+                <tbody>
+                  <tr><td><code>--dry-run</code></td><td data-i18n="optDry">Shows every step without changing anything</td></tr>
+                  <tr><td><code>--yes</code></td><td data-i18n="optYes">Does not ask for confirmation</td></tr>
+                  <tr><td><code>--uninstall</code></td><td data-i18n="optUninstall">Removes Koin; your data is kept</td></tr>
+                  <tr><td><code>--uninstall&nbsp;--purge</code></td><td data-i18n="optPurge">Also deletes your Koin data, after you type DELETE</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="pkg-block">
+              <h4 data-i18n="optDryTitle">See what it would do</h4>
+              <div class="code-wrap">
+                <pre><code id="cmd-dry">curl -fsSL https://raw.githubusercontent.com/MarleyS439/koin/main/install.sh | bash -s -- --dry-run</code></pre>
+                <button type="button" class="copy-btn" data-copy="cmd-dry" data-i18n="btnCopy">Copy</button>
+              </div>
+            </div>
+            <div class="pkg-block">
+              <h4 data-i18n="optUninstallTitle">Uninstall (keeps your data)</h4>
+              <div class="code-wrap">
+                <pre><code id="cmd-uninstall">curl -fsSL https://raw.githubusercontent.com/MarleyS439/koin/main/install.sh | bash -s -- --uninstall</code></pre>
+                <button type="button" class="copy-btn" data-copy="cmd-uninstall" data-i18n="btnCopy">Copy</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="install-pane" id="pane-packages">
+            <div class="pane-head">
+              <div>
+                <h3 data-i18n="pkgTitle">Install the dependencies first</h3>
+                <p data-i18n="pkgNote">The installer checks these for you. If only the Python cryptography package is missing, it can install it into a private environment instead.</p>
+              </div>
+            </div>
+            <div class="pkg-block">
+              <h4>Arch Linux · CachyOS · Manjaro</h4>
+              <div class="code-wrap">
+                <pre><code id="cmd-arch">sudo pacman <span class="nb">-S</span> <span class="nb">--needed</span> pyside6 kirigami <span class="nb">qqc2-desktop-style</span> <span class="nb">python-cryptography</span> libsecret libnotify</code></pre>
+                <button type="button" class="copy-btn" data-copy="cmd-arch" data-i18n="btnCopy">Copy</button>
+              </div>
+            </div>
+            <div class="pkg-block">
+              <h4>Fedora</h4>
+              <div class="code-wrap">
+                <pre><code id="cmd-fedora">sudo dnf install <span class="nb">python3-pyside6</span> <span class="nb">kf6-kirigami</span> <span class="nb">kf6-qqc2-desktop-style</span> <span class="nb">qt6-qtdeclarative</span> <span class="nb">python3-cryptography</span> libsecret libnotify</code></pre>
+                <button type="button" class="copy-btn" data-copy="cmd-fedora" data-i18n="btnCopy">Copy</button>
+              </div>
+            </div>
+            <div class="pkg-block">
+              <h4>openSUSE</h4>
+              <div class="code-wrap">
+                <pre><code id="cmd-suse">sudo zypper install <span class="nb">python3-pyside6</span> <span class="nb">kf6-kirigami-imports</span> <span class="nb">kf6-qqc2-desktop-style</span> <span class="nb">qt6-declarative-imports</span> <span class="nb">python3-cryptography</span> <span class="nb">libsecret-tools</span> <span class="nb">libnotify-tools</span></code></pre>
+                <button type="button" class="copy-btn" data-copy="cmd-suse" data-i18n="btnCopy">Copy</button>
+              </div>
+              <p data-i18n="pkgSuseNote">On openSUSE Leap the Qt 6 / KF6 packages may need a newer release or the KDE repositories.</p>
+            </div>
+            <div class="pkg-block">
+              <h4>Debian · Ubuntu · KDE neon</h4>
+              <div class="code-wrap">
+                <pre><code id="cmd-debian">sudo apt install <span class="nb">python3-pyside6.qtcore</span> <span class="nb">python3-pyside6.qtgui</span> <span class="nb">python3-pyside6.qtwidgets</span> <span class="nb">python3-pyside6.qtqml</span> <span class="nb">python3-pyside6.qtquick</span> <span class="nb">python3-pyside6.qtquickcontrols2</span> <span class="nb">qml6-module-org-kde-kirigami</span> <span class="nb">qml6-module-org-kde-desktop</span> <span class="nb">qml6-module-qtquick-controls</span> <span class="nb">qml6-module-qtquick-layouts</span> <span class="nb">qml6-module-qtquick-dialogs</span> <span class="nb">qml6-module-qtquick-templates</span> <span class="nb">qml6-module-qtqml-workerscript</span> <span class="nb">python3-cryptography</span> <span class="nb">libsecret-tools</span> <span class="nb">libnotify-bin</span></code></pre>
+                <button type="button" class="copy-btn" data-copy="cmd-debian" data-i18n="btnCopy">Copy</button>
+              </div>
+              <p data-i18n="pkgDebNote">Package names can differ between Debian/Ubuntu releases; KDE neon and Ubuntu 24.10+ ship them.</p>
+            </div>
+          </div>
+
+          <div class="install-pane" id="pane-source">
+            <div class="pane-head">
+              <div>
+                <h3 data-i18n="sourceTitle">From the repository</h3>
+                <p data-i18n="sourceNote">Same installer, from a clone you can read first. It installs from the local copy instead of downloading.</p>
+              </div>
+            </div>
+            <div class="pkg-block">
+              <div class="code-wrap">
+                <pre><code id="cmd-source">git clone https://github.com/MarleyS439/koin.git
+cd koin
+./install.sh</code></pre>
+                <button type="button" class="copy-btn" data-copy="cmd-source" data-i18n="btnCopy">Copy</button>
+              </div>
+            </div>
+            <div class="pkg-block">
+              <h4 data-i18n="runTitle">Or run it without installing</h4>
+              <div class="code-wrap">
+                <pre><code id="cmd-run">PYTHONPATH=. python3 -m koin.main</code></pre>
+                <button type="button" class="copy-btn" data-copy="cmd-run" data-i18n="btnCopy">Copy</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="plasma-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="assets/koin.svg" alt="Koin" width="24" height="24" />
+        <span><strong>Koin</strong> · &copy; 2026 MarleyS439 · <span data-i18n="footLicense">Proprietary, free to download and use</span></span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/MarleyS439/koin" target="_blank" rel="noopener noreferrer" data-i18n="footRepo">Repository</a>
+        <a href="https://github.com/MarleyS439/koin/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+        <a href="https://github.com/MarleyS439/koin/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" data-i18n="footLicenseLink">License</a>
+        <a href="https://marleys439.github.io/" data-i18n="footApps">All apps</a>
+      </div>
+      <p class="footer-note" data-i18n="footNote">Koin is an independent project, not made by KDE. KDE® and Plasma® are trademarks of KDE e.V. Oinkoin is a third-party app by other authors; Koin only reads and writes its backup format.</p>
+    </div>
+  </footer>
+
+  <!-- Lightbox Modal -->
+  <div id="lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-label="Enlarged screenshot">
+    <button type="button" id="lightboxClose" class="lightbox-close" aria-label="Close">&times;</button>
+    <img id="lightboxImg" src="" alt="" />
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
