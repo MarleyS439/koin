@@ -34,7 +34,7 @@
     navScreens: "Telas",
     navInstall: "Instalar",
     navApps: "Mais apps",
-    heroKicker: "Finanças pessoais no KDE Plasma · guardadas no seu computador",
+    heroKicker: "Finanças pessoais no KDE Plasma · guardadas no seu computador · v0.3.0",
     heroTitle: "Veja para onde vai o seu dinheiro, sem entregar seus dados a ninguém",
     heroLead: "O Koin guarda carteiras, lançamentos, orçamentos, agendamentos e cofres num arquivo local e mostra para onde vai o dinheiro com gráficos, um calendário mensal e uma previsão de fluxo de caixa. Sem conta, sem telemetria e sem serviço na nuvem.",
     ctaInstall: "Instalar",
